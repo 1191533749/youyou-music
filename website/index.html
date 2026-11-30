@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>悠悠音乐 · Windows 桌面音乐客户端</title>
+    <title>悠悠音乐 · Windows / iOS 音乐客户端</title>
     <meta
       name="description"
-      content="悠悠音乐是一款 Windows 桌面音乐客户端：邮箱验证码登录悠悠账号，收藏、歌单、昵称与头像多设备实时同步；完整音源自动匹配、桌面歌词、全屏播放页，还能和朋友一起听。"
+      content="悠悠音乐是一款 Windows 桌面 / iOS 音乐客户端：邮箱验证码登录悠悠账号，收藏、歌单、昵称与头像多设备实时同步；完整音源自动匹配、歌曲下载、桌面歌词、全屏播放页，还能和朋友一起听；iOS 版原生客户端也在同一下载页。"
     />
     <link rel="icon" href="assets/icon.png" />
     <link rel="stylesheet" href="styles.css" />
@@ -117,6 +117,7 @@
       </a>
       <nav class="nav__links">
         <a href="#features">功能</a>
+        <a href="#ios">iOS 版</a>
         <a href="#together">一起听</a>
         <a href="#screens">界面</a>
         <a href="#faq">常见问题</a>
@@ -134,7 +135,7 @@
           </h1>
           <p class="hero__sub">
             悠悠音乐是一款 Windows 桌面音乐客户端：邮箱验证码登录悠悠账号，收藏、歌单、每日推荐、
-            私人漫游一应俱全，任何音源的歌都能收藏，换台电脑登录即恢复；拿不到完整音频的歌曲会自动匹配完整音源，绝不给你听半截。
+            私人漫游一应俱全，任何音源的歌都能收藏，换台电脑登录即恢复；拿不到完整音频的歌曲会自动匹配完整音源，绝不给你听半截。听到想留的歌，直接下到本地。
           </p>
           
           <div class="hero__actions">
@@ -154,16 +155,18 @@
               </div>
             </div>
 
+            <a class="btn btn--primary" href="#ios" style="background:linear-gradient(135deg,#0a84ff,#2563eb);box-shadow:0 8px 20px rgba(37,99,235,.25)">iOS 版下载</a>
+
             <div class="dropdown dropdown--site">
               <a class="btn btn--green" href="javascript:void(0)">
                 本站下载
               </a>
               <div class="dropdown-content">
-                <a href="https://ytw.asia/ZZZ.php?f=AEBTHGAHtFaE.exe">
+                <a href="http://38.39.24.250:8888/down/EsnOmLLsT3f3.exe">
                   完整版
                   <small>Windows 10/11 · 64 位</small>
                 </a>
-                <a href="https://ytw.asia/ZZZ.php?f=c9KtYukzQFgm.exe">
+                <a href="http://38.39.24.250:8888/down/6KzKjSuxrIEk.exe">
                   便携版
                   <small>免安装 · 单文件</small>
                 </a>
@@ -231,6 +234,10 @@
             <p>邮箱验证码登录，收藏、歌单、昵称与头像多设备实时同步；任何音源的歌都能收藏，换台电脑登录即恢复。</p>
           </article>
           <article class="card glass">
+            <h3>下载歌曲</h3>
+            <p>播放页和搜索结果的单曲行都能直接下载，进度就显示在那一行上；可选保持原格式，或转成 320 kbps 的 MP3（内置 ffmpeg，不用另装）。</p>
+          </article>
+          <article class="card glass">
             <h3>完整音源自动匹配</h3>
             <p>官方拿不到完整音频时，自动到多个音源里严格匹配同一首歌；宁可跳过也不播翻唱或半截。</p>
           </article>
@@ -247,16 +254,44 @@
             <p>黑胶、胶片、波形、星海四种视觉；歌词逐行滚动，进入真全屏只属于音乐。</p>
           </article>
           <article class="card glass">
+            <h3>精简模式</h3>
+            <p>窗口缩成一条置顶的悬浮播放条：封面、红心、切歌、播放模式、队列都在，干活时挂在屏幕角落不碍事。</p>
+          </article>
+          <article class="card glass">
+            <h3>搜索联想与变速</h3>
+            <p>输入时就给出歌曲与歌手联想，点空白处自动收起；播放支持 0.75× 到 2× 变速，设置里记住。</p>
+          </article>
+          <article class="card glass">
             <h3>本地缓存</h3>
             <p>听过的歌与封面缓存到本地，再次播放直接读盘；缓存上限可调，还能一键清理。</p>
           </article>
           <article class="card glass">
             <h3>系统集成</h3>
-            <p>键盘媒体键、Ctrl + 方向键切歌与音量、任务栏缩略图按钮、托盘常驻与单实例。</p>
+            <p>键盘媒体键、Ctrl + 方向键切歌与音量、托盘常驻、关闭到托盘与单实例。</p>
           </article>
           <article class="card glass">
             <h3>内置更新</h3>
             <p>启动时自动检查新版本，倒计时后可一键更新；便携版自替换，安装版静默安装。</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="ios" class="section">
+        <h2 class="section__title">iOS 版</h2>
+        <p class="section__sub">iPhone / iPad 原生客户端（SwiftUI），和 Windows 端共用同一个悠悠账号，收藏、歌单、头像多设备同步。</p>
+        <div class="grid">
+          <article class="card glass">
+            <h3>下载方式</h3>
+            <p>支持 iOS 16.0 及以上（iPhone 8 及之后机型、iPad）。安装包为未签名 IPA，需要用全能签 / ESign / AltStore 等工具签名后安装。</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+              <a class="btn btn--primary" id="ios-github" href="https://github.com/1191533749/youyou-music/releases/latest" target="_blank" rel="noreferrer">GitHub 下载</a>
+              <a class="btn btn--green" id="ios-site" href="https://yy.ytw.asia/dl/ios" target="_blank" rel="noreferrer">本站下载</a>
+            </div>
+            <p style="margin-top:10px;color:#6b7280;font-size:13px">当前版本 <strong id="ios-version">v5.2.1</strong> · iOS 16.0+</p>
+          </article>
+          <article class="card glass">
+            <h3>功能</h3>
+            <p>推荐、排行榜、搜索（优先 QQ 会员音源，热门歌 0.3-0.6 秒出声）、歌单 / 专辑 / 歌手、每日推荐、私人漫游；播放详情页歌词、十段均衡器音效、定时关闭；单曲 / 列表 / 随机三种播放模式；锁屏与控制中心媒体控制；下载歌曲附带封面与歌词。</p>
           </article>
         </div>
       </section>
@@ -327,8 +362,16 @@
             <p>想固定安装、要开始菜单入口就选安装版；想放 U 盘或换机器直接用就选便携版。两者功能完全一致，内置更新都支持。</p>
           </details>
           <details class="glass">
+            <summary>iOS 版怎么安装？</summary>
+            <p>iOS 版下载的是未签名 IPA，需要先用全能签 / ESign / AltStore 等工具签名再安装；支持 iOS 16.0 及以上。与 Windows 端登录同一个悠悠账号，收藏与歌单会同步。</p>
+          </details>
+          <details class="glass">
             <summary>一起听需要什么条件？</summary>
             <p>双方都装悠悠音乐并登录，进入「一起听」页面会自动连上服务，一方创建房间、另一方加入即可同步听歌、聊天与送礼物。</p>
+          </details>
+          <details class="glass">
+            <summary>下载的歌存在哪里？能转成 MP3 吗？</summary>
+            <p>点播放页的下载按钮，或搜索结果单曲行上的下载图标，会弹出保存位置让你选。在「设置 → 播放 → 下载格式」里可以选保持原格式，或转成 320 kbps 的 MP3；转码用客户端内置的 ffmpeg，不需要另外安装。</p>
           </details>
         </div>
       </section>
@@ -348,9 +391,9 @@
       <div class="footer__links">
         <a href="https://yy.ytw.asia">官方网站</a>
         <a id="github-link-2" href="https://github.com/1191533749/youyou-music" target="_blank" rel="noreferrer">GitHub</a>
-        <a id="qq-link" href="https://qm.qq.com/q/L2I1RApP0o" target="_blank" rel="noreferrer">加入 QQ 群</a>
+        <a id="qq-link" href="https://qm.qq.com/q/L2I1RApP0o" target="_blank" rel="noreferrer">BUG反馈群</a>
       </div>
-      <p class="footer__note">本项目由 优淘网 提供</p>
+      <p class="footer__note">本项目由 瓜瓜 提供</p>
     </footer>
 
     <script src="app.js"></script>

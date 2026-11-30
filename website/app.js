@@ -19,6 +19,10 @@ const SITE_CONFIG = {
   installerSize: '',
   portableSize: '',
   github: 'https://github.com/1191533749/youyou-music',
+  /** iOS 客户端：版本号、GitHub 下载、本站下载（本站下载会先记一条统计点再跳转安装包） */
+  iosVersion: '5.2.1',
+  iosGithubUrl: 'https://github.com/1191533749/youyou-music/releases/latest',
+  iosSiteUrl: 'https://yy.ytw.asia/dl/ios',
   qqGroup: 'https://qm.qq.com/q/L2I1RApP0o',
   /** 自动从 GitHub Releases 读取最新版本与资产链接 */
   autoDetect: true,
@@ -55,12 +59,33 @@ function applyVersion(version, installer, portable, installerSize, portableSize)
   setText('installer-meta-2', `v${version}${installerSize ? ` · ${installerSize}` : ''}`)
   setText('portable-meta-2', `v${version}${portableSize ? ` · ${portableSize}` : ''}`)
 
-  setHref(['download-installer', 'download-installer-2'], installer)
-  setHref(['download-portable', 'download-portable-2'], portable)
+  setHref(['download-installer'], installer)
+  setHref(['download-portable'], portable)
+  // 本站下载两个按钮走服务器计数链接：先记一条点击，再 302 到当前版本安装包（后台看板可统计）
+  setHref(['download-installer-2'], 'https://yy.ytw.asia/dl/installer')
+  setHref(['download-portable-2'], 'https://yy.ytw.asia/dl/portable')
 
   for (const id of ['download-installer', 'download-installer-2', 'download-portable', 'download-portable-2']) {
     const node = document.getElementById(id)
     if (node) node.target = '_blank'
+  }
+}
+
+
+/** iOS 下载按钮：可在 SITE_CONFIG 里改链接，也可直接改 index.html 里 #ios-github / #ios-site 的 href */
+function applyIos() {
+  setText('ios-version', `v${SITE_CONFIG.iosVersion}`)
+  const gh = document.getElementById('ios-github')
+  if (gh) {
+    gh.href = SITE_CONFIG.iosGithubUrl
+    gh.target = '_blank'
+    gh.setAttribute('rel', 'noreferrer')
+  }
+  const site = document.getElementById('ios-site')
+  if (site) {
+    site.href = SITE_CONFIG.iosSiteUrl
+    site.target = '_blank'
+    site.setAttribute('rel', 'noreferrer')
   }
 }
 
@@ -79,6 +104,7 @@ function applyConfig() {
   }
   const qq = document.getElementById('qq-link')
   if (qq) qq.href = SITE_CONFIG.qqGroup
+  applyIos()
 }
 
 /** 从 GitHub Releases 读取最新版本与资产直链（失败就保持配置里的值） */

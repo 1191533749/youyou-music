@@ -1,4 +1,4 @@
-# 悠悠音乐 · Windows
+# 悠悠音乐 · Windows / iOS
 
 <div align="center">
 
@@ -14,11 +14,25 @@
 
 官方网站：**<https://yy.ytw.asia>** · 源码与发布：**<https://github.com/1191533749/youyou-music>**
 
-Windows 桌面音乐客户端：**Electron + React + TypeScript** 实现，音频后端为 **mpv**。
+Windows 桌面客户端：**Electron + React + TypeScript** 实现，音频后端为 **mpv**；
+另有 **iOS 原生客户端**（SwiftUI + AVPlayer），源码在同仓库 `ios/` 目录。
 账号体系是**自建悠悠账号**（邮箱验证码登录，收藏 / 歌单 / 昵称 / 头像多设备实时同步），音源对接网易云等平台；
 支持在线播放、歌单/专辑/歌手、每日推荐、私人漫游、桌面歌词、全屏播放页与「一起听」。
 
 **最新版本 v0.6.0** · 支持 **Windows 10 / 11（64 位）**（Electron 33 已不支持 Windows 7/8/8.1，也没有 32 位产物）
+
+**iOS 版 v5.2.1** · 支持 **iOS 16.0 及以上**（iPhone 8 及之后机型、iPad），未签名 IPA，需自签安装
+
+## iOS 客户端
+
+iPhone / iPad 原生客户端：**SwiftUI + AVPlayer**，与 Windows 端共用同一个悠悠账号（邮箱验证码登录，收藏 / 歌单 / 昵称 / 头像云端同步）。
+
+- 源码：本仓库 [`ios/`](ios/) 目录，构建 workflow 见 [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml)
+- 版本：**v5.2.1**，支持 **iOS 16.0 及以上**
+- 下载：**[GitHub Release](https://github.com/1191533749/youyou-music/releases/tag/ios-5.2.1)**（`Youyou-unsigned.ipa`）或 [官网](https://yy.ytw.asia)
+- 安装：未签名包，需要全能签 / ESign / AltStore 等工具签名后安装
+
+已实现：推荐 / 排行榜 / 搜索（优先 QQ 会员音源，热门歌 0.3-0.6 秒出声）、歌单 / 专辑 / 歌手、每日推荐、私人漫游、历史记录、播放详情页歌词（含按歌名兜底）、十段均衡器音效（在线播放同样生效）、音量与系统音量联动、定时关闭、单曲 / 列表 / 随机三种播放模式、锁屏与控制中心媒体控制、评论与点赞、下载（音频 + 封面 + 歌词）。
 
 ## 预览
 
@@ -51,6 +65,7 @@ Windows 桌面音乐客户端：**Electron + React + TypeScript** 实现，音�
 | 系统集成 | ✅ | 媒体键与 Ctrl+方向键、任务栏缩略图按钮、进度条、托盘、单实例 |
 | 界面 | ✅ 全部页面完成 | 液态玻璃 + 暖橙红配色；深色主题独立配色；界面无表情符号装饰 |
 | 应用图标 | ✅ 已嵌入 | 红色小鱼图标写入 exe（图标 + 产品名 + 版本信息），安装包同款 |
+| **iOS 客户端** | ✅ 已构建 | SwiftUI 原生，iOS 16+；源码 `ios/`，GitHub Actions 出未签名 IPA，详见上文「iOS 客户端」 |
 
 ## 更新日志
 
@@ -130,6 +145,7 @@ npm run verify:packaged # 校验产物布局，并用随包 mpv 真实解码播�
 ## 架构
 
 ```
+ios/                iOS 客户端（SwiftUI + AVPlayer，XcodeGen + GitHub Actions 出未签名 IPA）
 src/
   shared/          主进程与渲染进程共享的类型与 IPC 契约（唯一真相来源）
     types.ts       DTO、设置项、音质档位
@@ -201,6 +217,7 @@ node scripts/pull-website.mjs       # 把服务器上的官网拉回工作区（
 | 页面数据全空、提示「网易云可能正在限流」 | 出口 IP 被限流。weapi 与 eapi 都被限时只能稍后重试或换网络。 |
 | 二维码一直获取失败 | 同上，接口被限流；代码已做 eapi 二次尝试。 |
 | 点播放没声音 | 没下载 mpv：`pwsh -File scripts/fetch-mpv.ps1`，或设 `YOYOU_MPV` 指向 mpv.exe。 |
+| iOS 版怎么安装 | 下载的是未签名 IPA，需要全能签 / ESign / AltStore 等工具签名后安装；支持 iOS 16.0 及以上。 |
 | 打包时 7-Zip 报「无法创建符号链接」 | 未开启 Windows 开发者模式。当前配置已用 `signAndEditExecutable: false` 规避；开启后可改回 `true`。 |
 
 ## 部署一起听中继
@@ -217,8 +234,8 @@ node scripts/pull-website.mjs       # 把服务器上的官网拉回工作区（
 
 ## 仓库与发布
 
-- 官方网站：<https://yy.ytw.asia>（源码在 `website/`，纯静态，含两个版本的下载入口）
-- 源码与 Release：<https://github.com/1191533749/youyou-music>
+- 官方网站：<https://yy.ytw.asia>（源码在 `website/`，纯静态；Windows 端与 iOS 端都在这个页面下载）
+- 源码与 Release：<https://github.com/1191533749/youyou-music>（Windows 版本 `v*`，iOS 版本 `ios-*`）
 - 内置更新从该仓库的 Releases 拉取；新版本经确认后打包发布。
 
 ## 微信公众号
