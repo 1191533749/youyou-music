@@ -68,7 +68,16 @@ struct NowPlayingView: View {
         .simultaneousGesture(
             DragGesture(minimumDistance: 40)
                 .onEnded { v in
+                    // 左右滑动：关闭播放页
                     if v.translation.width > 90 && abs(v.translation.height) < 120 { onClose() }
+                    // 封面界面（非歌词界面）上下滑动：切换上一首/下一首
+                    if !showLyrics, abs(v.translation.height) > 70, abs(v.translation.width) < 80 {
+                        if v.translation.height < 0 {
+                            player.playNext()
+                        } else {
+                            player.playPrevious()
+                        }
+                    }
                 }
         )
         .task(id: player.current?.id) {

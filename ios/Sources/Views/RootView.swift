@@ -7,6 +7,8 @@ struct RootView: View {
     @State private var showPlayer = false
     @State private var tab = 0
     @State private var update: UpdateInfo?
+    @State private var neteasePlaylistLink: NeteasePlaylistDeepLink?
+    @State private var youPlaylistLink: YouPlaylistDeepLink?
     @AppStorage("fx.bgColor") private var bgColor = "#FFFFFF"
     @AppStorage("fx.autoplay") private var autoplay = true
     @Environment(\.colorScheme) private var scheme
@@ -66,6 +68,27 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await CommentAPI.flushPending(token: session.token) }
         }
+        .task(id: session.token) {
+            await PushManager.shared.refresh(token: session.token)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.openLink"))) { note in
+            if let link = note.object as? String { openDeepLink(link) }
+        }
+        .sheet(item: $neteasePlaylistLink) { link in
+            NavigationStack {
+                PlaylistDetailView(playlistId: link.id, title: link.title)
+            }
+        }
+        .sheet(item: $youPlaylistLink) { link in
+            NavigationStack {
+                YouyouPlaylistDetailView(playlistId: link.id, name: link.name)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { youPlaylistLink = nil }
+                        }
+                    }
+            }
+        }
         .task {
             Notify.remindLater()
             await CommentAPI.flushPending(token: session.token)
@@ -92,15 +115,67 @@ struct RootView: View {
     }
 
     private func handleDeepLink(_ url: URL) {
-        // youyou://track/<neteaseId>
         guard url.scheme == "youyou" else { return }
+        openDeepLink(url.absoluteString)
+    }
+
+    /// 支持 youyou://track/<网易云id>、youyou://qq/<songmid>?name=&artist=、
+    /// youyou://playlist/<网易云歌单id>、youyou://youplaylist/<自建歌单id>?name=
+    private func openDeepLink(_ link: String) {
+        guard let url = URL(string: link), url.scheme == "youyou" else { return }
+        let host = url.host ?? (url.path.split(separator: "/").first.map(String.init) ?? "")
         let parts = url.path.split(separator: "/").map(String.init)
-        guard let idStr = parts.last, let id = Int(idStr) else { return }
-        Task {
-            if let t = try? await NetEaseAPI.songDetail(id) {
-                player.play([t], startAt: 0)
-                showPlayer = true
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func qv(_ name: String) -> String {
+            q.first(where: { $0.name == name })?.value?.removingPercentEncoding ?? ""
+        }
+        let last = parts.last ?? ""
+        if let id = Int(last), host == "track" || host.isEmpty {
+            Task {
+                if let t = try? await NetEaseAPI.songDetail(id) {
+                    player.play([t], startAt: 0)
+                    showPlayer = true
+                }
             }
+            return
+        }
+        if host == "qq" {
+            let mid = last
+            guard !mid.isEmpty else { return }
+            let name = qv("name")
+            let artist = qv("artist")
+            var h = 5381
+            for b in mid.utf8 { h = (h &* 33) &+ Int(b) }
+            let track = Track(id: -abs(h % 1_000_000_000) - 1,
+                              name: name.isEmpty ? "QQ 音乐" : name,
+                              artists: [artist.isEmpty ? "未知歌手" : artist],
+                              album: "",
+                              coverURL: nil,
+                              durationMs: 0,
+                              source: "qq",
+                              sourceId: mid)
+            player.play([track], startAt: 0)
+            showPlayer = true
+            return
+        }
+        if host == "playlist", let id = Int(last) {
+            neteasePlaylistLink = NeteasePlaylistDeepLink(id: id, title: "歌单")
+            return
+        }
+        if host == "youplaylist", let id = Int(last) {
+            youPlaylistLink = YouPlaylistDeepLink(id: id, name: qv("name").isEmpty ? "我的歌单" : qv("name"))
+            return
         }
     }
+}
+
+
+struct NeteasePlaylistDeepLink: Identifiable {
+    let id: Int
+    let title: String
+}
+
+struct YouPlaylistDeepLink: Identifiable {
+    let id: Int
+    let name: String
 }

@@ -94,6 +94,11 @@ struct YouyouPlaylistDetailView: View {
 struct UpdateSheet: View {
     let info: UpdateInfo
     @Environment(\.dismiss) private var dismiss
+    @State private var downloading = false
+    @State private var progress: Double = 0
+    @State private var localFile: URL?
+    @State private var errorText = ""
+    @State private var share = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -101,22 +106,77 @@ struct UpdateSheet: View {
             ScrollView {
                 Text(info.notes).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 220)
-            Button {
-                if let u = URL(string: info.url) { UIApplication.shared.open(u) }
-                dismiss()
-            } label: {
-                Text("下载并覆盖安装")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.red)
-                    .foregroundColor(.white)
-                    .cornerRadius(14)
+            .frame(maxHeight: 190)
+
+            if downloading {
+                VStack(spacing: 8) {
+                    ProgressView(value: progress)
+                    Text("正在 App 内下载 \(Int(progress * 100))%").font(.caption).foregroundColor(.secondary)
+                }
             }
+
+            if localFile != nil {
+                Text("下载完成，可保存到「文件」或分享给全能签等签名工具")
+                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                Button {
+                    share = true
+                } label: {
+                    Text("分享 / 保存到文件")
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.green)
+                        .foregroundColor(.white)
+                        .cornerRadius(14)
+                }
+            } else {
+                Button {
+                    Task { await startDownload() }
+                } label: {
+                    Text(downloading ? "下载中…" : "App 内下载")
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.red)
+                        .foregroundColor(.white)
+                        .cornerRadius(14)
+                }
+                .disabled(downloading)
+            }
+
+            if !errorText.isEmpty { Text(errorText).font(.footnote).foregroundColor(.red) }
             Button("稍后") { dismiss() }
         }
         .padding()
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $share) {
+            if let f = localFile { ShareSheet(items: [f]) }
+        }
+    }
+
+    private func startDownload() async {
+        guard let url = URL(string: info.url) else { errorText = "下载地址无效"; return }
+        downloading = true
+        progress = 0
+        errorText = ""
+        let fm = FileManager.default
+        let dir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Updates", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent("Youyou-update-\(info.version).ipa")
+        do {
+            let (tmp, _) = try await URLSession.shared.download(from: url) { p in
+                Task { @MainActor in progress = p.fractionCompleted }
+            }
+            if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
+            try fm.moveItem(at: tmp, to: dest)
+            await MainActor.run {
+                localFile = dest
+                downloading = false
+            }
+        } catch {
+            await MainActor.run {
+                errorText = "下载失败：" + error.localizedDescription
+                downloading = false
+            }
+        }
     }
 }
 
@@ -232,7 +292,7 @@ struct SettingsView: View {
                     LabeledContent("当前版本", value: UpdateChecker.currentVersion)
                 }
 
-                Section("网络诊断") {
+                Section("诊断") {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(NetDiag.text())
                         Text(NetDiag.pathText())
@@ -252,6 +312,19 @@ struct SettingsView: View {
 
                     Button("重置统计") { NetDiag.reset() }
                         .foregroundColor(.red)
+                }
+
+                Section("官网") {
+                    Button {
+                        if let u = URL(string: "https://yy.ytw.asia/") { UIApplication.shared.open(u) }
+                    } label: {
+                        HStack {
+                            Text("悠悠音乐官网")
+                            Spacer()
+                            Text("yy.ytw.asia").font(.footnote).foregroundColor(.secondary)
+                            Image(systemName: "arrow.up.right.square").font(.footnote).foregroundColor(.secondary)
+                        }
+                    }
                 }
 
                 Section("开发者") {

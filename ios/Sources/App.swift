@@ -14,6 +14,7 @@ struct YouyouApp: App {
             "fx.autoUpdate": true
         ])
         CrashReporter.shared.install()
+        PushManager.shared.setup()
         UITableView.appearance().backgroundColor = .clear
         UICollectionView.appearance().backgroundColor = .clear
         UIScrollView.appearance().backgroundColor = .clear
