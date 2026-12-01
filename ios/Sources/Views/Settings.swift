@@ -190,6 +190,7 @@ struct SettingsView: View {
     @AppStorage("fx.autoUpdate") private var autoUpdate = true
     @AppStorage("fx.sleepMinutes") private var sleepMinutes = 0
     @AppStorage("fx.autoplay") private var autoplayOn = true
+    @AppStorage("fx.playerStyle") private var playerStyle = "默认"
 
     @State private var cacheText = "计算中…"
     @State private var update: UpdateInfo?
@@ -226,6 +227,9 @@ struct SettingsView: View {
                 }
 
                 Section("外观") {
+                    Picker("播放页样式", selection: $playerStyle) {
+                        ForEach(["默认", "黑胶", "沉浸式"], id: \.self) { Text($0) }
+                    }
                     Picker("主题", selection: $theme) {
                         Text("浅色").tag("浅色")
                         Text("深色").tag("深色")

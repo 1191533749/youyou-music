@@ -22,6 +22,8 @@ struct NowPlayingView: View {
     @State private var replyTo: String?
     @State private var toast = ""
     @AppStorage("fx.showTranslation") private var showTranslation = true
+    @AppStorage("fx.playerStyle") private var playerStyle = "默认"
+    @State private var discAngle: Double = 0
 
     private var currentLineIndex: Int {
         var last = 0
@@ -135,34 +137,24 @@ struct NowPlayingView: View {
 
     private var content: some View {
         Group {
-            if showLyrics { lyricsView } else { coverView }
+            if showLyrics { lyricsView } else { coverPane }
         }
     }
 
-    private var coverView: some View {
-        VStack(spacing: 12) {
-            Spacer(minLength: 0)
-            CoverView(url: player.current?.coverURL, size: 240)
-                .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
-                .contentShape(Rectangle())
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 25)
-                        .onEnded { g in
-                            guard abs(g.translation.height) > 55, abs(g.translation.width) < 80 else { return }
-                            if g.translation.height < 0 {
-                                player.playNext()
-                            } else {
-                                player.playPrevious()
-                            }
-                        }
-                )
-            Text("双击收藏 · 上下滑动切歌 · 点一下看歌词").font(.caption2).foregroundColor(.white.opacity(0.45))
-            Spacer(minLength: 0)
+    /// 封面区：按设置切换 默认 / 黑胶 / 沉浸式；上下滑动切歌统一挂在这里
+    private var coverPane: some View {
+        Group {
+            switch playerStyle {
+            case "黑胶": vinylCover
+            case "沉浸式": immersiveCover
+            default: defaultCover
+            }
         }
+        .contentShape(Rectangle())
         .highPriorityGesture(
-            DragGesture(minimumDistance: 40)
+            DragGesture(minimumDistance: 28)
                 .onEnded { g in
-                    guard abs(g.translation.height) > 70, abs(g.translation.width) < 90 else { return }
+                    guard abs(g.translation.height) > 55, abs(g.translation.width) < 90 else { return }
                     if g.translation.height < 0 {
                         player.playNext()
                     } else {
@@ -172,10 +164,60 @@ struct NowPlayingView: View {
         )
     }
 
+    private var defaultCover: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            CoverView(url: player.current?.coverURL, size: 240)
+                .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
+            Text("双击收藏 · 上下滑动切歌 · 点一下看歌词").font(.caption2).foregroundColor(.white.opacity(0.45))
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 黑胶：转动的唱片
+    private var vinylCover: some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [Color(white: 0.16), Color.black], center: .center, startRadius: 24, endRadius: 140))
+                    .frame(width: 282, height: 282)
+                    .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                ForEach(0..<3, id: \.self) { i in
+                    Circle()
+                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                        .frame(width: CGFloat(250 - i * 26), height: CGFloat(250 - i * 26))
+                }
+                CoverView(url: player.current?.coverURL, size: 214)
+                    .clipShape(Circle())
+                Circle()
+                    .fill(Color(white: 0.9))
+                    .frame(width: 12, height: 12)
+            }
+            .rotationEffect(.degrees(discAngle))
+            .onAppear {
+                discAngle = 0
+                withAnimation(.linear(duration: 20).repeatForever(autoreverses: false)) { discAngle = 360 }
+            }
+            Text("双击收藏 · 上下滑动切歌 · 点一下看歌词").font(.caption2).foregroundColor(.white.opacity(0.45))
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 沉浸式：大封面、少文字
+    private var immersiveCover: some View {
+        VStack(spacing: 10) {
+            Spacer(minLength: 0)
+            CoverView(url: player.current?.coverURL, size: 320)
+                .shadow(color: .black.opacity(0.55), radius: 30, y: 16)
+            Spacer(minLength: 0)
+        }
+    }
+
     private var lyricsView: some View {
         Group {
             if lines.isEmpty {
-                coverView
+                coverPane
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {

@@ -493,7 +493,16 @@ final class PlayerEngine: NSObject, ObservableObject {
             return nil
         }
 
-        let official = await Self.awaitWithTimeout(officialTask, 2.5)
+        // 快速通道：按 ID 直取直链，很多时候 0.3-0.5 秒就回
+        let fastTask: Task<String?, Never> = Task {
+            guard track.source != "qq", track.id > 0 else { return nil }
+            return await self.officialURL(track, captureLyric: false, fast: true)
+        }
+        if let u = await Self.awaitWithTimeout(fastTask, 1.8) {
+            officialTask.cancel(); externalTask.cancel(); neteaseTask.cancel()
+            return playStream(track, url: u, source: "快速音源")
+        }
+        let official = await Self.awaitWithTimeout(officialTask, 1.2)
         if let u = official {
             externalTask.cancel(); neteaseTask.cancel()
             return playStream(track, url: u, source: "官方线路")
@@ -516,7 +525,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         return false
     }
 
-    private func officialURL(_ track: Track, captureLyric: Bool = true) async -> String? {
+    private func officialURL(_ track: Track, captureLyric: Bool = true, fast: Bool = false) async -> String? {
         guard let tok = YouyouAPI.authToken else { return nil }
         var path = "/auth/stream-token?id=\(track.id)"
         let q = track.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.name
@@ -526,6 +535,9 @@ final class PlayerEngine: NSObject, ObservableObject {
         if track.source == "qq", !track.sourceId.isEmpty {
             let m = track.sourceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.sourceId
             path += "&mid=" + m
+        } else if fast, track.id > 0 {
+            // 快速通道：按 ID 直取 320k 直链（对标 kumone 的 pyncmd），不搜索不匹配
+            path += "&fast=1"
         }
         if let d = try? await YouyouAPI.request(path, token: tok, timeout: 20) {
             if captureLyric, let ly = d["lyric"] as? [[String: Any]] {
@@ -1077,7 +1089,14 @@ final class PlayerEngine: NSObject, ObservableObject {
                             if let c = self.urlCache[t.id], let at = self.urlCacheAt[t.id],
                                Date().timeIntervalSince(at) < 300, !c.isEmpty { return }
                             if self.streamBlocked.contains(t.id) { return }
-                            guard let u = await self.officialURL(t, captureLyric: false), !u.isEmpty else { return }
+                            var u: String? = nil
+                            if t.source != "qq", t.id > 0 {
+                                u = await self.officialURL(t, captureLyric: false, fast: true)
+                            }
+                            if u == nil {
+                                u = await self.officialURL(t, captureLyric: false)
+                            }
+                            guard let u, !u.isEmpty else { return }
                             self.urlCache[t.id] = u
                             self.urlCacheAt[t.id] = Date()
                             self.prewarmedSource[t.id] = (t.source == "qq" ? "QQ音乐会员" : "官方线路")
