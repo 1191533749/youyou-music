@@ -6,23 +6,50 @@ enum YouyouAPI {
     /// 登录后由 Session 写入，供播放引擎取官方音源使用
     static var authToken: String?
 
-    static func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, token: String? = nil) async throws -> [String: Any] {
+    static func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, token: String? = nil, timeout: TimeInterval = 12) async throws -> [String: Any] {
         guard URL(string: base + path) != nil else {
             throw NSError(domain: "youyou", code: -1, userInfo: [NSLocalizedDescriptionKey: "地址错误"])
         }
+        let maxAttempts = 3
+        let methodKey = method.lowercased() == "post" ? "post" : "get"
         var lastError: Error?
-        for attempt in 0..<3 {
+        for attempt in 0..<maxAttempts {
             do {
-                return try await requestOnce(path, method: method, body: body, token: token)
-            } catch let e as URLError {
-                lastError = e
-                if attempt < 2 { try? await Task.sleep(nanoseconds: 600_000_000) }
+                let result = try await requestOnce(path, method: method, body: body, token: token, timeout: timeout)
+                NetDiag.bump(methodKey + ".ok")
+                return result
             } catch {
-                throw error
+                lastError = error
+                // 关键修复：以前只有 URLError 才会重试，但 requestOnce 会把网络错误包装成 NSError，
+                // 导致重试完全失效。现在按「是否值得重试」判断。
+                guard isRetryable(error), attempt < maxAttempts - 1 else {
+                    NetDiag.bump(methodKey + ".fail")
+                    throw error
+                }
+                NetDiag.bump(methodKey + ".retry")
+                yyBreadcrumb("retry \(attempt + 1) \(method) \(path) \(error.localizedDescription)")
+                try? await Task.sleep(nanoseconds: UInt64(500_000_000) * UInt64(attempt + 1))
             }
         }
-        _ = lastError
-        throw NSError(domain: "youyou", code: -3, userInfo: [NSLocalizedDescriptionKey: "网络超时，请检查网络后重试"])
+        NetDiag.bump(methodKey + ".fail")
+        throw lastError ?? NSError(domain: "youyou", code: -3, userInfo: [NSLocalizedDescriptionKey: "网络超时，请检查网络后重试"])
+    }
+
+    /// 只有网络类错误（超时 / 断连 / 5xx）才值得重试；业务错误（401/403/参数错）重试没有意义
+    static func isRetryable(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain { return true }
+        if ns.domain == "youyou" {
+            if ns.code == -3 { return true }
+            if (500...599).contains(ns.code) { return true }
+        }
+        return false
+    }
+
+    static func isNetworkError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return error is URLError || ns.domain == NSURLErrorDomain || (ns.domain == "youyou" && (ns.code == -3 || (500...599).contains(ns.code)))
     }
 
     private static func requestOnce(_ path: String, method: String, body: [String: Any]?, token: String?, timeout: TimeInterval = 12) async throws -> [String: Any] {
@@ -35,7 +62,8 @@ enum YouyouAPI {
             case .notConnectedToInternet, .networkConnectionLost: msg = "网络连接中断，请重试"
             default: msg = "网络请求失败，请重试"
             }
-            throw NSError(domain: "youyou", code: -3, userInfo: [NSLocalizedDescriptionKey: msg])
+            throw NSError(domain: "youyou", code: -3,
+                          userInfo: [NSLocalizedDescriptionKey: msg, "yyNetworkError": true])
         }
     }
 
@@ -52,11 +80,12 @@ enum YouyouAPI {
             req.setValue("application/json", forHTTPHeaderField: "content-type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        yyBreadcrumb("req start " + path)
+        yyBreadcrumb("req \(method) " + path)
+        let started = Date()
         let (data, resp) = try await URLSession.shared.data(for: req)
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        yyBreadcrumb("req status " + String(status))
-        yyBreadcrumb("req bytes " + String(data.count))
+        yyBreadcrumb("res \(status) \(method) \(path) \(ms)ms \(data.count)B")
         let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if status >= 400 || (dict["ok"] as? Bool) == false {
             let msg = dict["message"] as? String ?? "请求失败（\(status)）"

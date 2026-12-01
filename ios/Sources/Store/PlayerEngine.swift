@@ -979,7 +979,9 @@ final class PlayerEngine: NSObject, ObservableObject {
             if !lrcText.isEmpty {
                 try? lrcText.write(to: base.appendingPathExtension("lrc"), atomically: true, encoding: .utf8)
             }
-            flashDownload("已保存：" + name)
+            DownloadStore.add(DownloadedTrack(fileName: name, title: track.name, artist: track.artistText,
+                                              cover: track.coverURL, at: Date().timeIntervalSince1970))
+            flashDownload("下载完成")
         } catch {
             flashDownload("下载失败")
         }

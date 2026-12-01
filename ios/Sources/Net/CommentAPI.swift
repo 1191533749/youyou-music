@@ -15,8 +15,9 @@ enum CommentAPI {
         return v > 10_000_000_000 ? v / 1000 : v
     }
 
-    static func fetch(trackId: Int) async -> [RemoteComment] {
-        guard let d = try? await YouyouAPI.request("/auth/comments?trackId=" + String(trackId)),
+    /// 读取评论：带上登录令牌（部分环境要求登录才能读），失败返回空，不阻塞界面
+    static func fetch(trackId: Int, token: String? = nil) async -> [RemoteComment] {
+        guard let d = try? await YouyouAPI.request("/auth/comments?trackId=" + String(trackId), token: token),
               let items = d["items"] as? [[String: Any]] else { return [] }
         return items.compactMap { i in
             guard let id = i["id"] as? String, let text = i["text"] as? String else { return nil }

@@ -226,7 +226,7 @@ struct NowPlayingView: View {
             Button {
                 showComments = true
                 Task {
-                    serverComments = await CommentAPI.fetch(trackId: player.current?.id ?? 0)
+                    serverComments = await CommentAPI.fetch(trackId: player.current?.id ?? 0, token: session.token)
                     comments = (try? await NetEaseAPI.comments(player.current?.id ?? 0)) ?? []
                 }
             } label: { Image(systemName: "text.bubble.fill") }

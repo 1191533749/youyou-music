@@ -14,6 +14,8 @@ final class Session: ObservableObject {
 
     private let tokenKey = "youyou.token"
     private let profileKey = "youyou.profile"
+    private let favoritesKey = "youyou.favorites.cache"
+    private let playlistsKey = "youyou.playlists.cache"
 
     var isLoggedIn: Bool { token != nil && profile != nil }
 
@@ -24,6 +26,15 @@ final class Session: ObservableObject {
         if let d = UserDefaults.standard.data(forKey: profileKey),
            let p = try? JSONDecoder().decode(UserProfile.self, from: d) {
             profile = p
+        }
+        // 本地缓存：启动/断网时也能看到上次的收藏与歌单
+        if let d = UserDefaults.standard.data(forKey: favoritesKey),
+           let f = try? JSONDecoder().decode([FavoriteRef].self, from: d) {
+            favorites = f
+        }
+        if let d = UserDefaults.standard.data(forKey: playlistsKey),
+           let p = try? JSONDecoder().decode([YouyouPlaylist].self, from: d) {
+            playlists = p
         }
     }
 
@@ -51,21 +62,65 @@ final class Session: ObservableObject {
         }
     }
 
+    /// 三个模块各自独立刷新：一个接口抖动不影响其它数据，失败时保留上一次成功的数据
     func refresh() async {
         guard let token else { return }
+        async let p: Void = refreshProfile(token)
+        async let f: Void = refreshFavorites(token)
+        async let l: Void = refreshPlaylists(token)
+        _ = await (p, f, l)
+    }
+
+    private func refreshProfile(_ token: String) async {
         do {
-            profile = try await YouyouAPI.me(token: token)
-            favorites = try await YouyouAPI.favorites(token: token)
-            playlists = try await YouyouAPI.playlists(token: token)
-            if let d = try? JSONEncoder().encode(profile) { UserDefaults.standard.set(d, forKey: profileKey) }
+            let p = try await YouyouAPI.me(token: token)
+            profile = p
+            if let d = try? JSONEncoder().encode(p) { UserDefaults.standard.set(d, forKey: profileKey) }
         } catch {
-            let msg = error.localizedDescription
-            self.error = msg
-            if msg.contains("封禁") {
-                await logout()
-                banMessage = "您的账户已被封禁，请联系管理员解封（QQ 1191533749）"
-            }
+            handleError(error)
         }
+    }
+
+    private func refreshFavorites(_ token: String) async {
+        do {
+            favorites = try await YouyouAPI.favorites(token: token)
+            saveFavoritesCache()
+        } catch {
+            handleError(error)
+        }
+    }
+
+    private func refreshPlaylists(_ token: String) async {
+        do {
+            playlists = try await YouyouAPI.playlists(token: token)
+            savePlaylistsCache()
+        } catch {
+            handleError(error)
+        }
+    }
+
+    private func saveFavoritesCache() {
+        if let d = try? JSONEncoder().encode(favorites) { UserDefaults.standard.set(d, forKey: favoritesKey) }
+    }
+
+    private func savePlaylistsCache() {
+        if let d = try? JSONEncoder().encode(playlists) { UserDefaults.standard.set(d, forKey: playlistsKey) }
+    }
+
+    private func handleError(_ error: Error) {
+        let msg = error.localizedDescription
+        if msg.contains("封禁") {
+            Task { await logout() }
+            banMessage = "您的账户已被封禁，请联系管理员解封（QQ 1191533749）"
+            return
+        }
+        let ns = error as NSError
+        if ns.domain == "youyou" && ns.code == 401 {
+            // 令牌失效：清掉登录态，让用户重新登录
+            Task { await logout() }
+            return
+        }
+        self.error = msg
     }
 
     func toggleFavorite(_ track: Track) async {
@@ -81,21 +136,37 @@ final class Session: ObservableObject {
             durationMs: track.durationMs
         )
         let like = !isFavorite(track)
-        // 乐观更新：界面立即变红/取消，再同步服务端；失败时回滚
+        // 立即更新界面
         if like {
             favorites.insert(ref, at: 0)
         } else {
             favorites.removeAll { $0.key == ref.key }
         }
+        saveFavoritesCache()
         do {
             try await YouyouAPI.setFavorite(token: token, item: ref, like: like)
-            favorites = try await YouyouAPI.favorites(token: token)
+            // 服务端已确认写入成功：之后拉列表失败也绝不回滚
+            if let server = try? await YouyouAPI.favorites(token: token) {
+                favorites = server
+                saveFavoritesCache()
+            }
         } catch {
-            // 回滚
-            if like {
-                favorites.removeAll { $0.key == ref.key }
+            let ns = error as NSError
+            let rejected = ns.domain == "youyou" && (400...499).contains(ns.code)
+            if rejected {
+                // 服务端明确拒绝才回滚
+                if like {
+                    favorites.removeAll { $0.key == ref.key }
+                } else {
+                    favorites.insert(ref, at: 0)
+                }
+                saveFavoritesCache()
             } else {
-                favorites.insert(ref, at: 0)
+                // 网络结果不确定：保留当前状态，几秒后与服务端对账
+                Task {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    await self.refreshFavorites(token)
+                }
             }
             self.error = error.localizedDescription
         }
@@ -111,11 +182,20 @@ final class Session: ObservableObject {
 
     func removeFavorite(_ ref: FavoriteRef) async {
         guard let token else { return }
+        favorites.removeAll { $0.key == ref.key }
+        saveFavoritesCache()
         do {
             try await YouyouAPI.setFavorite(token: token, item: ref, like: false)
-            favorites = try await YouyouAPI.favorites(token: token)
+            if let server = try? await YouyouAPI.favorites(token: token) {
+                favorites = server
+                saveFavoritesCache()
+            }
         } catch {
             self.error = error.localizedDescription
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await self.refreshFavorites(token)
+            }
         }
     }
 
@@ -123,7 +203,7 @@ final class Session: ObservableObject {
         guard let token else { return }
         do {
             try await YouyouAPI.createPlaylist(token: token, name: name)
-            playlists = try await YouyouAPI.playlists(token: token)
+            await refreshPlaylists(token)
         } catch { self.error = error.localizedDescription }
     }
 
@@ -131,7 +211,7 @@ final class Session: ObservableObject {
         guard let token else { return }
         do {
             try await YouyouAPI.deletePlaylist(token: token, id: id)
-            playlists = try await YouyouAPI.playlists(token: token)
+            await refreshPlaylists(token)
         } catch { self.error = error.localizedDescription }
     }
 
@@ -156,6 +236,8 @@ final class Session: ObservableObject {
         playlists = []
         UserDefaults.standard.removeObject(forKey: tokenKey)
         UserDefaults.standard.removeObject(forKey: profileKey)
+        UserDefaults.standard.removeObject(forKey: favoritesKey)
+        UserDefaults.standard.removeObject(forKey: playlistsKey)
         YouyouAPI.authToken = nil
         PlaylistStore.token = nil
         // 后台通知服务端注销令牌，不阻塞退出

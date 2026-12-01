@@ -208,6 +208,14 @@ struct SettingsView: View {
                     LabeledContent("当前版本", value: UpdateChecker.currentVersion)
                 }
 
+                Section("网络诊断") {
+                    Text(NetDiag.text())
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    Button("重置统计") { NetDiag.reset() }
+                        .foregroundColor(.red)
+                }
+
                 Section("开发者") {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
