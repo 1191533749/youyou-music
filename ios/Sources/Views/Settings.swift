@@ -110,8 +110,8 @@ struct UpdateSheet: View {
 
             if downloading {
                 VStack(spacing: 8) {
-                    ProgressView(value: progress)
-                    Text("正在 App 内下载 \(Int(progress * 100))%").font(.caption).foregroundColor(.secondary)
+                    ProgressView()
+                    Text("正在 App 内下载…").font(.caption).foregroundColor(.secondary)
                 }
             }
 
@@ -162,9 +162,7 @@ struct UpdateSheet: View {
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let dest = dir.appendingPathComponent("Youyou-update-\(info.version).ipa")
         do {
-            let (tmp, _) = try await URLSession.shared.download(from: url) { p in
-                Task { @MainActor in progress = p.fractionCompleted }
-            }
+            let (tmp, _) = try await URLSession.shared.download(from: url)
             if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
             try fm.moveItem(at: tmp, to: dest)
             await MainActor.run {
