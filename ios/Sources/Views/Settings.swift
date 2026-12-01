@@ -139,6 +139,9 @@ struct SettingsView: View {
     @State private var alert = ""
     @State private var showDelete = false
     @State private var showEmail = false
+    @State private var diagnosing = false
+    @State private var showDiag = false
+    @State private var diagReport = ""
 
     var body: some View {
         NavigationStack {
@@ -230,12 +233,23 @@ struct SettingsView: View {
                 }
 
                 Section("网络诊断") {
-                    Text(NetDiag.text())
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    Text(NetDiag.pathText())
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(NetDiag.text())
+                        Text(NetDiag.pathText())
+                    }
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+
+                    Button(diagnosing ? "诊断中…" : "开始诊断") {
+                        Task {
+                            diagnosing = true
+                            diagReport = await DiagRunner.run(token: session.token)
+                            diagnosing = false
+                            showDiag = true
+                        }
+                    }
+                    .disabled(diagnosing)
+
                     Button("重置统计") { NetDiag.reset() }
                         .foregroundColor(.red)
                 }
@@ -297,6 +311,9 @@ struct SettingsView: View {
                 if let r = player.sleepRemaining { sleepMinutes = max(1, r / 60) } else { sleepMinutes = 0 }
             }
             .sheet(item: $update) { UpdateSheet(info: $0) }
+            .sheet(isPresented: $showDiag) {
+                DiagReportSheet(text: diagReport)
+            }
             .sheet(isPresented: $showDelete) {
                 DeleteAccountView()
                     .environmentObject(session)

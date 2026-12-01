@@ -118,7 +118,20 @@ enum NetEase {
 enum NetEaseAPI {
     /// 搜索：QQ 音乐（会员音源，能秒播）+ 网易云搜索结果合并，QQ 结果优先展示。
     /// 网易云搜索最多等 2.5 秒，超时直接用 QQ 结果先显示，保证搜索响应速度。
+    /// 搜索缓存：同一个关键词 60 秒内直接复用，避免反复等网络
+    private static var searchCache: [String: (time: Date, values: [Track])] = [:]
+
     static func search(_ q: String, offset: Int = 0, limit: Int = 30) async throws -> [Track] {
+        let cacheKey = q + "|" + String(offset) + "|" + String(limit)
+        if offset == 0, let hit = searchCache[cacheKey], Date().timeIntervalSince(hit.time) < 60 {
+            return hit.values
+        }
+        let result = try await searchFresh(q, offset: offset, limit: limit)
+        if offset == 0 { searchCache[cacheKey] = (Date(), result) }
+        return result
+    }
+
+    private static func searchFresh(_ q: String, offset: Int = 0, limit: Int = 30) async throws -> [Track] {
         async let qqTask = searchQQ(q, limit: 10)
         async let neTask = neteaseSearchTimed(q, offset: offset, limit: limit)
         let qq = await qqTask
@@ -143,7 +156,7 @@ enum NetEaseAPI {
                 (try? await neteaseSearch(q, offset: offset, limit: limit)) ?? []
             }
             group.addTask {
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
                 return []
             }
             let first = await group.next()

@@ -50,5 +50,6 @@ enum NetDiag {
 
     static func reset() {
         UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: pathKey)
     }
 }

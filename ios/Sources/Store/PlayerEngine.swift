@@ -467,22 +467,43 @@ final class PlayerEngine: NSObject, ObservableObject {
            Date().timeIntervalSince(at) < 600 {
             return playStream(track, url: cached, source: "已校验音源")
         }
-        // PC 端同款逻辑：官方直链 + 客户端多源并行，谁先可用用谁。
-        // 官方最多等 2.5 秒，超时立刻用并行多源的结果，保证 1-2 秒内出声。
+        // QQ 曲库的歌：会员音源是权威线路，不给第三方抢跑，避免放到别的版本
+        if track.source == "qq", !track.sourceId.isEmpty {
+            let officialTask: Task<String?, Never> = Task { await self.officialURL(track) }
+            if let u = await Self.awaitWithTimeout(officialTask, 8.0) {
+                return playStream(track, url: u, source: "QQ音乐会员")
+            }
+        }
+
+        // 其余歌曲：官方直链 + 客户端多源并行，谁先可用用谁
         let officialTask: Task<String?, Never> = Task { await self.officialURL(track) }
         let externalTask: Task<ExternalAudio?, Never> = Task { await ExternalSources.resolveFirst(track) }
+        // 网易云直链也并行抢跑（有登录态/CDN 可达时通常最快）
+        let neteaseTask: Task<String?, Never> = Task {
+            var lvl: QualityLevel? = self.requestedLevel
+            while let l = lvl {
+                if let r = try? await NetEaseAPI.songURL(track.id, level: l.rawValue), let u = r.url, !u.isEmpty {
+                    return u
+                }
+                lvl = l.downgrade
+            }
+            return nil
+        }
 
         let official = await Self.awaitWithTimeout(officialTask, 2.5)
         if let u = official {
-            externalTask.cancel()
+            externalTask.cancel(); neteaseTask.cancel()
             return playStream(track, url: u, source: "官方线路")
         }
+        if let u = await Self.awaitWithTimeout(neteaseTask, 2.0) {
+            externalTask.cancel()
+            return playStream(track, url: u, source: "网易云音源")
+        }
         if let ext = await externalTask.value {
-            officialTask.cancel()
             return playStream(track, url: ext.url, source: ext.source)
         }
-        // 多源全挂：再给官方线路一次机会（gd 偶尔晚 3-6 秒才回）
-        let officialLate = await Self.awaitWithTimeout(officialTask, 3.0)
+        // 多源全挂：再给官方线路一次机会（服务端解析偶尔慢，最多再等 8 秒）
+        let officialLate = await Self.awaitWithTimeout(officialTask, 8.0)
         if let u = officialLate {
             return playStream(track, url: u, source: "官方线路")
         }
@@ -530,6 +551,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         isLoading = false
         record(track)
         prefetchNext()
+        prewarm(Array(queue.dropFirst(index + 1)), count: 3)
         updateNowPlaying()
         // 边播边缓存到本地：下次再听直接从本地起播
         cacheAudioBehind(url, track: track)
