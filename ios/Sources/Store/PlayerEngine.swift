@@ -482,7 +482,7 @@ final class PlayerEngine: NSObject, ObservableObject {
                 }
                 return nil
             }
-            if let url = await Self.awaitWithTimeout(qsTask, 1.6), !url.isEmpty {
+            if let url = await Self.awaitWithTimeout(qsTask, 2.0), !url.isEmpty {
                 return playStream(track, url: url, source: "汽水原声")
             }
         }
