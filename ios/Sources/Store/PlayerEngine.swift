@@ -698,8 +698,8 @@ final class PlayerEngine: NSObject, ObservableObject {
         return (t.id, false)
     }
 
-    private static func awaitWithTimeout(_ task: Task<String?, Never>, _ seconds: Double) async -> String? {
-        await withTaskGroup(of: String?.self) { group in
+    private static func awaitWithTimeout<T>(_ task: Task<T, Never>, _ seconds: Double) async -> T? {
+        await withTaskGroup(of: T?.self) { group in
             group.addTask { await task.value }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
