@@ -23,11 +23,13 @@ enum YouyouAPI {
         }
         let maxAttempts = 3
         let methodKey = method.lowercased() == "post" ? "post" : "get"
+        let pathKey = method + " " + (path.split(separator: "?").first.map(String.init) ?? path)
         var lastError: Error?
         for attempt in 0..<maxAttempts {
             do {
                 let result = try await requestOnce(path, method: method, body: body, token: token, timeout: timeout)
                 NetDiag.bump(methodKey + ".ok")
+                NetDiag.bumpPath(pathKey, ok: true)
                 return result
             } catch {
                 lastError = error
@@ -35,6 +37,7 @@ enum YouyouAPI {
                 // 导致重试完全失效。现在按「是否值得重试」判断。
                 guard isRetryable(error), attempt < maxAttempts - 1 else {
                     NetDiag.bump(methodKey + ".fail")
+                    NetDiag.bumpPath(pathKey, ok: false)
                     throw error
                 }
                 NetDiag.bump(methodKey + ".retry")

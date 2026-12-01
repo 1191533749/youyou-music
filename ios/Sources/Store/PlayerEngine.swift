@@ -492,7 +492,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         return false
     }
 
-    private func officialURL(_ track: Track) async -> String? {
+    private func officialURL(_ track: Track, captureLyric: Bool = true) async -> String? {
         guard let tok = YouyouAPI.authToken else { return nil }
         var path = "/auth/stream-token?id=\(track.id)"
         let q = track.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.name
@@ -503,8 +503,8 @@ final class PlayerEngine: NSObject, ObservableObject {
             let m = track.sourceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.sourceId
             path += "&mid=" + m
         }
-        if let d = try? await YouyouAPI.request(path, token: tok) {
-            if let ly = d["lyric"] as? [[String: Any]] {
+        if let d = try? await YouyouAPI.request(path, token: tok, timeout: 20) {
+            if captureLyric, let ly = d["lyric"] as? [[String: Any]] {
                 lyricFromServer = ly
             }
             // 服务端配置了 QQ 会员音源时返回直链，直接用
@@ -1001,6 +1001,21 @@ final class PlayerEngine: NSObject, ObservableObject {
         guard let (_, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse else { return false }
         return http.statusCode == 200 || http.statusCode == 206
+    }
+
+    /// 预热：把接下来几首的播放直链提前解析好，点开就是秒播（漫游/推荐列表加载后调用）
+    func prewarm(_ tracks: [Track], count: Int = 4) {
+        Task {
+            for t in tracks.prefix(count) {
+                if let c = urlCache[t.id], let at = urlCacheAt[t.id], Date().timeIntervalSince(at) < 300, !c.isEmpty {
+                    continue
+                }
+                if streamBlocked.contains(t.id) { continue }
+                guard let official = await officialURL(t, captureLyric: false), !official.isEmpty else { continue }
+                urlCache[t.id] = official
+                urlCacheAt[t.id] = Date()
+            }
+        }
     }
 
     private func prefetchNext() {

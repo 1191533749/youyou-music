@@ -233,6 +233,9 @@ struct SettingsView: View {
                     Text(NetDiag.text())
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                    Text(NetDiag.pathText())
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
                     Button("重置统计") { NetDiag.reset() }
                         .foregroundColor(.red)
                 }
