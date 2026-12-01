@@ -527,7 +527,9 @@ final class PlayerEngine: NSObject, ObservableObject {
 
     private func officialURL(_ track: Track, captureLyric: Bool = true, fast: Bool = false) async -> String? {
         guard let tok = YouyouAPI.authToken else { return nil }
-        var path = "/auth/stream-token?id=\(track.id)"
+        // 汽水歌曲没有对应官方 id，只按歌名+歌手匹配音源
+        let idParam = track.source == "qishui" ? "" : String(track.id)
+        var path = "/auth/stream-token?id=\(idParam)"
         let q = track.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.name
         let a = track.artistText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.artistText
         path += "&name=" + q + "&artist=" + a

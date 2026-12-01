@@ -195,3 +195,27 @@ enum QualityLevel: String, CaseIterable, Identifiable {
         return order[i + 1]
     }
 }
+
+/// 汽水音乐推荐歌曲（播放时按歌名+歌手匹配到 QQ/网易云音源）
+struct QishuiTrack: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let artist: String
+    let album: String
+    let cover: String?
+    let durationMs: Int
+    let playlist: String
+
+    var asTrack: Track {
+        var h = 5381
+        for b in id.utf8 { h = (h &* 33) &+ Int(b) }
+        return Track(id: -abs(h % 1_000_000_000) - 1,
+                     name: name,
+                     artists: artist.isEmpty ? ["未知歌手"] : [artist],
+                     album: album,
+                     coverURL: cover,
+                     durationMs: durationMs,
+                     source: "qishui",
+                     sourceId: id)
+    }
+}

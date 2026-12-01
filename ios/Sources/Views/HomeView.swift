@@ -17,6 +17,7 @@ struct HomeView: View {
     @State private var page = 0
     /// 轮播封面（用推荐歌单封面填充，每分钟换一轮）
     @State private var carouselCovers: [String] = []
+    @State private var qishui: [QishuiTrack] = []
 
     private let themes: [(image: String, title: String, sub: String, keyword: String)] = [
         ("cover_sad", "伤感夜雨", "那些听哭过的歌", "伤感"),
@@ -137,6 +138,38 @@ struct HomeView: View {
                                                         }
                                                     }
                                                 Text(p.name).font(.footnote).lineLimit(2).frame(width: 132, alignment: .leading)
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+                        }
+                    }
+
+                    if !qishui.isEmpty {
+                        section("汽水推荐") {
+                            HStack {
+                                Text("来自汽水音乐的热门").font(.caption2).foregroundColor(.secondary)
+                                Spacer()
+                                Button {
+                                    Task { await loadQishui() }
+                                } label: {
+                                    Text("换一批").font(.caption2)
+                                }
+                            }
+                            .padding(.horizontal)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach(qishui.prefix(12)) { t in
+                                        Button {
+                                            player.play(qishui.map(\.asTrack), startAt: qishui.firstIndex(of: t) ?? 0)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 5) {
+                                                CoverView(url: t.cover, size: 118)
+                                                Text(t.name).font(.caption2).lineLimit(1).frame(width: 118, alignment: .leading)
+                                                Text(t.artist).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1).frame(width: 118, alignment: .leading)
                                             }
                                         }
                                         .buttonStyle(.plain)
@@ -275,12 +308,34 @@ struct HomeView: View {
         if let g = try? await NetEaseAPI.newSongs(limit: 60), !g.isEmpty {
             guess = Array(g.shuffled().prefix(18))
         }
+        // 汽水音乐推荐
+        await loadQishui()
         // 预取猜你喜欢前 12 首，点歌即播
         if !guess.isEmpty { player.prewarmMany(guess, count: 12) }
         // 轮播封面：用推荐歌单封面填充（不足 6 张时剩余用内置图兜底）
         let covers = recommend.shuffled().compactMap { $0.coverURL }.filter { !$0.isEmpty }
         if !covers.isEmpty { carouselCovers = covers }
         loading = false
+    }
+
+    private func loadQishui() async {
+        guard let token = session.token else { return }
+        if let d = try? await YouyouAPI.request("/auth/qishui/feed?count=8", token: token),
+           let items = d["items"] as? [[String: Any]] {
+            let list: [QishuiTrack] = items.compactMap { it in
+                guard let id = it["id"] as? String, let name = it["name"] as? String, !name.isEmpty else { return nil }
+                let cover = (it["cover"] as? String) ?? ""
+                return QishuiTrack(id: id,
+                                   name: name,
+                                   artist: it["artist"] as? String ?? "",
+                                   album: it["album"] as? String ?? "",
+                                   cover: cover.isEmpty ? nil : cover,
+                                   durationMs: (it["duration"] as? NSNumber)?.intValue ?? 0,
+                                   playlist: it["playlist"] as? String ?? "")
+            }
+            await MainActor.run { self.qishui = list }
+            if !list.isEmpty { player.prewarmMany(list.map(\.asTrack), count: 6) }
+        }
     }
 }
 
