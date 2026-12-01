@@ -72,8 +72,8 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
     private func fireImmediate(_ cfg: Config) {
         guard UserDefaults.standard.string(forKey: shownKey) != cfg.id else { return }
         let content = UNMutableNotificationContent()
-        content.title = cfg.title
-        content.body = cfg.body
+        content.title = "悠悠音乐"
+        content.body = cfg.body.isEmpty ? (recallBodies.randomElement() ?? "来听首歌吧") : cfg.body
         content.sound = .default
         content.userInfo = ["link": cfg.link]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 8, repeats: false)
@@ -165,8 +165,8 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         fire = adjustForQuietHours(fire, start: cfg.quietStart, end: cfg.quietEnd)
 
         let content = UNMutableNotificationContent()
-        content.title = cfg.title
-        content.body = cfg.body
+        content.title = "悠悠音乐"
+        content.body = cfg.body.isEmpty ? (recallBodies.randomElement() ?? "来听首歌吧") : cfg.body
         content.sound = .default
         content.userInfo = ["link": cfg.link]
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fire)

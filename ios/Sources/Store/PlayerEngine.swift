@@ -498,25 +498,24 @@ final class PlayerEngine: NSObject, ObservableObject {
             guard track.source != "qq", track.id > 0 else { return nil }
             return await self.officialURL(track, captureLyric: false, fast: true)
         }
-        if let u = await Self.awaitWithTimeout(fastTask, 1.8) {
+        // 硬预算：2 秒内必须换源，逐条卡时间
+        if let u = await Self.awaitWithTimeout(fastTask, 1.2) {
             officialTask.cancel(); externalTask.cancel(); neteaseTask.cancel()
             return playStream(track, url: u, source: "快速音源")
         }
-        let official = await Self.awaitWithTimeout(officialTask, 1.2)
-        if let u = official {
+        if let u = await Self.awaitWithTimeout(officialTask, 0.9) {
             externalTask.cancel(); neteaseTask.cancel()
             return playStream(track, url: u, source: "官方线路")
         }
-        if let u = await Self.awaitWithTimeout(neteaseTask, 2.0) {
+        if let u = await Self.awaitWithTimeout(neteaseTask, 0.9) {
             externalTask.cancel()
             return playStream(track, url: u, source: "网易云音源")
         }
-        if let ext = await externalTask.value {
+        if let ext = await Self.awaitWithTimeout(externalTask, 1.5) {
             return playStream(track, url: ext.url, source: ext.source)
         }
-        // 多源全挂：再给官方线路一次机会（服务端解析偶尔慢，最多再等 8 秒）
-        let officialLate = await Self.awaitWithTimeout(officialTask, 8.0)
-        if let u = officialLate {
+        // 兜底：官方线路再给 2 秒
+        if let u = await Self.awaitWithTimeout(officialTask, 2.0) {
             return playStream(track, url: u, source: "官方线路")
         }
         if let cu = urlCache[track.id] {

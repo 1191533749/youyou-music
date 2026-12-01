@@ -147,20 +147,36 @@ struct RootView: View {
         if host == "qq" {
             let mid = last
             guard !mid.isEmpty else { return }
-            let name = qv("name")
-            let artist = qv("artist")
-            var h = 5381
-            for b in mid.utf8 { h = (h &* 33) &+ Int(b) }
-            let track = Track(id: -abs(h % 1_000_000_000) - 1,
-                              name: name.isEmpty ? "QQ 音乐" : name,
-                              artists: [artist.isEmpty ? "未知歌手" : artist],
-                              album: "",
-                              coverURL: nil,
-                              durationMs: 0,
-                              source: "qq",
-                              sourceId: mid)
-            player.play([track], startAt: 0)
-            showPlayer = true
+            var name = qv("name")
+            var artist = qv("artist")
+            var cover: String? = nil
+            Task {
+                // 用搜索接口补齐封面和歌手（弹窗点开后播放页要有封面）
+                if !name.isEmpty {
+                    let q = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
+                    if let d = try? await YouyouAPI.request("/search/qq?q=" + q + "&limit=6"),
+                       let items = d["items"] as? [[String: Any]] {
+                        let hit = items.first(where: { ($0["songmid"] as? String) == mid }) ?? items.first
+                        if let hit {
+                            if let c = hit["cover"] as? String, !c.isEmpty { cover = c }
+                            if artist.isEmpty { artist = hit["artist"] as? String ?? "" }
+                            if name.isEmpty { name = hit["name"] as? String ?? "" }
+                        }
+                    }
+                }
+                var h = 5381
+                for b in mid.utf8 { h = (h &* 33) &+ Int(b) }
+                let track = Track(id: -abs(h % 1_000_000_000) - 1,
+                                  name: name.isEmpty ? "QQ 音乐" : name,
+                                  artists: [artist.isEmpty ? "未知歌手" : artist],
+                                  album: "",
+                                  coverURL: cover,
+                                  durationMs: 0,
+                                  source: "qq",
+                                  sourceId: mid)
+                player.play([track], startAt: 0)
+                showPlayer = true
+            }
             return
         }
         if host == "playlist", let id = Int(last) {

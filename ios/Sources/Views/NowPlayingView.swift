@@ -150,6 +150,12 @@ struct NowPlayingView: View {
             default: defaultCover
             }
         }
+        .id(player.current?.id ?? 0)
+        .transition(.asymmetric(
+            insertion: .scale(scale: 0.82).combined(with: .opacity),
+            removal: .move(edge: .top).combined(with: .opacity)
+        ))
+        .animation(.spring(response: 0.45, dampingFraction: 0.62), value: player.current?.id)
         .contentShape(Rectangle())
         .highPriorityGesture(
             DragGesture(minimumDistance: 28)

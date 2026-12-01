@@ -227,9 +227,6 @@ struct SettingsView: View {
                 }
 
                 Section("外观") {
-                    Picker("播放页样式", selection: $playerStyle) {
-                        ForEach(["默认", "黑胶", "沉浸式"], id: \.self) { Text($0) }
-                    }
                     Picker("主题", selection: $theme) {
                         Text("浅色").tag("浅色")
                         Text("深色").tag("深色")
@@ -243,6 +240,9 @@ struct SettingsView: View {
                                 Text(name).tag(hex)
                             }
                         }
+                    }
+                    Picker("播放样式", selection: $playerStyle) {
+                        ForEach(["默认", "黑胶", "沉浸式"], id: \.self) { Text($0) }
                     }
                     Toggle("歌词翻译", isOn: $showTranslation)
                     Toggle("自动播放", isOn: $autoplayOn)

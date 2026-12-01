@@ -351,6 +351,17 @@ struct FavoritesView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("我的喜欢")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    let tracks = session.favorites.compactMap(track(from:))
+                    if !tracks.isEmpty { player.play(tracks, startAt: 0) }
+                } label: {
+                    Label("播放全部", systemImage: "play.fill")
+                }
+                .disabled(session.favorites.isEmpty)
+            }
+        }
     }
 }
 
