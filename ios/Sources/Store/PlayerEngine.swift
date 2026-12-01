@@ -126,6 +126,9 @@ final class PlayerEngine: NSObject, ObservableObject {
     // MARK: - 锁屏 / 控制中心媒体控制
 
     private var artworkCache: [Int: UIImage] = [:]
+    private var cacheTasks: [Int: URLSessionDownloadTask] = [:]
+    private var prewarmedSource: [Int: String] = [:]
+    private var prewarmTask: Task<Void, Never>?
     private var lastNowPlayingProgress: Double = -1
 
     private func setupRemoteCommands() {
@@ -465,7 +468,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         // 搜索阶段已预解析好的地址：直接播放，点击即出声
         if let cached = urlCache[track.id], let at = urlCacheAt[track.id],
            Date().timeIntervalSince(at) < 600 {
-            return playStream(track, url: cached, source: "已校验音源")
+            return playStream(track, url: cached, source: prewarmedSource[track.id] ?? "已校验音源")
         }
         // QQ 曲库的歌：会员音源是权威线路，不给第三方抢跑，避免放到别的版本
         if track.source == "qq", !track.sourceId.isEmpty {
@@ -610,12 +613,14 @@ final class PlayerEngine: NSObject, ObservableObject {
         let dest = cacheDir.appendingPathComponent("\(track.id).mp3")
         var req = URLRequest(url: u)
         req.timeoutInterval = 90
-        URLSession.shared.downloadTask(with: req) { tmp, resp, _ in
+        let task = URLSession.shared.downloadTask(with: req) { tmp, resp, _ in
             guard let tmp,
                   let code = (resp as? HTTPURLResponse)?.statusCode,
                   code == 200 || code == 206 else { return }
             try? FileManager.default.moveItem(at: tmp, to: dest)
-        }.resume()
+        }
+        cacheTasks[track.id] = task
+        task.resume()
     }
 
     private func playLocalFile(_ url: URL, _ track: Track) -> Bool {
@@ -959,6 +964,34 @@ final class PlayerEngine: NSObject, ObservableObject {
         let dir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let dest = dir.appendingPathComponent(name)
+        // 0) 播放时已经缓存到本地：直接复制，秒下（不再走网络）
+        if let cached = cachedFile(track.id) {
+            if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
+            if (try? fm.copyItem(at: cached, to: dest)) != nil {
+                await saveDownloadExtras(base: dest.deletingPathExtension(), track: track)
+                DownloadStore.add(DownloadedTrack(fileName: name, title: track.name, artist: track.artistText,
+                                                  cover: track.coverURL, at: Date().timeIntervalSince1970))
+                flashDownload("下载完成")
+                return
+            }
+        }
+        // 0.5) 后台缓存正在下载同一首：等它下完再复制，避免重复下载抢带宽
+        if let running = cacheTasks[track.id], running.state == .running {
+            for _ in 0..<240 {
+                if let cached = cachedFile(track.id) {
+                    if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
+                    if (try? fm.copyItem(at: cached, to: dest)) != nil {
+                        await saveDownloadExtras(base: dest.deletingPathExtension(), track: track)
+                        DownloadStore.add(DownloadedTrack(fileName: name, title: track.name, artist: track.artistText,
+                                                          cover: track.coverURL, at: Date().timeIntervalSince1970))
+                        flashDownload("下载完成")
+                        return
+                    }
+                }
+                if running.state != .running { break }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
         do {
             var req = URLRequest(url: url)
             req.timeoutInterval = 90
@@ -979,37 +1012,41 @@ final class PlayerEngine: NSObject, ObservableObject {
             guard status == 200 || status == 206 else { throw NSError(domain: "yy", code: 2, userInfo: [NSLocalizedDescriptionKey: "http " + String(status)]) }
             if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
             try fm.moveItem(at: tmp, to: dest)
-            let base = dest.deletingPathExtension()
-            if let cover = track.coverURL, let cu = URL(string: cover) {
-                if let (ctmp, _) = try? await URLSession.shared.download(from: cu) {
-                    let cdest = base.appendingPathExtension("jpg")
-                    try? fm.removeItem(at: cdest)
-                    try? fm.moveItem(at: ctmp, to: cdest)
-                }
-            }
-            // 歌词：优先用服务端随音源返回的歌词（QQ 会员线路也有），再退网易云
-            var lrcText = ""
-            if !lyricFromServer.isEmpty {
-                lrcText = lyricFromServer.compactMap { d -> String? in
-                    guard let t = d["text"] as? String else { return nil }
-                    let sec = (d["t"] as? NSNumber)?.doubleValue ?? 0
-                    let m = Int(sec) / 60
-                    let s = sec - Double(m * 60)
-                    return String(format: "[%02d:%05.2f]%@", m, s, t)
-                }.joined(separator: "\n")
-            }
-            if lrcText.isEmpty, let (lrc, tlyric) = try? await NetEaseAPI.lyric(track.id) {
-                lrcText = lrc ?? ""
-                if let t = tlyric, !t.isEmpty { lrcText += "\n" + t }
-            }
-            if !lrcText.isEmpty {
-                try? lrcText.write(to: base.appendingPathExtension("lrc"), atomically: true, encoding: .utf8)
-            }
+            await saveDownloadExtras(base: dest.deletingPathExtension(), track: track)
             DownloadStore.add(DownloadedTrack(fileName: name, title: track.name, artist: track.artistText,
                                               cover: track.coverURL, at: Date().timeIntervalSince1970))
             flashDownload("下载完成")
         } catch {
             flashDownload("下载失败")
+        }
+    }
+
+    /// 下载附带：封面 + 歌词（失败不影响音频）
+    private func saveDownloadExtras(base: URL, track: Track) async {
+        let fm = FileManager.default
+        if let cover = track.coverURL, let cu = URL(string: cover) {
+            if let (ctmp, _) = try? await URLSession.shared.download(from: cu) {
+                let cdest = base.appendingPathExtension("jpg")
+                try? fm.removeItem(at: cdest)
+                try? fm.moveItem(at: ctmp, to: cdest)
+            }
+        }
+        var lrcText = ""
+        if !lyricFromServer.isEmpty {
+            lrcText = lyricFromServer.compactMap { d -> String? in
+                guard let t = d["text"] as? String else { return nil }
+                let sec = (d["t"] as? NSNumber)?.doubleValue ?? 0
+                let m = Int(sec) / 60
+                let s = sec - Double(m * 60)
+                return String(format: "[%02d:%05.2f]%@", m, s, t)
+            }.joined(separator: "\n")
+        }
+        if lrcText.isEmpty, let (lrc, tlyric) = try? await NetEaseAPI.lyric(track.id) {
+            lrcText = lrc ?? ""
+            if let t = tlyric, !t.isEmpty { lrcText += "\n" + t }
+        }
+        if !lrcText.isEmpty {
+            try? lrcText.write(to: base.appendingPathExtension("lrc"), atomically: true, encoding: .utf8)
         }
     }
 
@@ -1025,19 +1062,37 @@ final class PlayerEngine: NSObject, ObservableObject {
         return http.statusCode == 200 || http.statusCode == 206
     }
 
-    /// 预热：把接下来几首的播放直链提前解析好，点开就是秒播（漫游/推荐列表加载后调用）
-    func prewarm(_ tracks: [Track], count: Int = 4) {
-        Task {
-            for t in tracks.prefix(count) {
-                if let c = urlCache[t.id], let at = urlCacheAt[t.id], Date().timeIntervalSince(at) < 300, !c.isEmpty {
-                    continue
+    /// 预热一批歌曲（默认 15 首，双并发）：把直链提前解析好并记住音源，点开就秒播
+    func prewarmMany(_ tracks: [Track], count: Int = 15) {
+        prewarmTask?.cancel()
+        prewarmTask = Task { [weak self] in
+            guard let self else { return }
+            var idx = 0
+            while idx < min(count, tracks.count), !Task.isCancelled {
+                let slice = Array(tracks.dropFirst(idx).prefix(2))
+                await withTaskGroup(of: Void.self) { group in
+                    for t in slice {
+                        group.addTask { @MainActor [weak self] in
+                            guard let self else { return }
+                            if let c = self.urlCache[t.id], let at = self.urlCacheAt[t.id],
+                               Date().timeIntervalSince(at) < 300, !c.isEmpty { return }
+                            if self.streamBlocked.contains(t.id) { return }
+                            guard let u = await self.officialURL(t, captureLyric: false), !u.isEmpty else { return }
+                            self.urlCache[t.id] = u
+                            self.urlCacheAt[t.id] = Date()
+                            self.prewarmedSource[t.id] = (t.source == "qq" ? "QQ音乐会员" : "官方线路")
+                        }
+                    }
                 }
-                if streamBlocked.contains(t.id) { continue }
-                guard let official = await officialURL(t, captureLyric: false), !official.isEmpty else { continue }
-                urlCache[t.id] = official
-                urlCacheAt[t.id] = Date()
+                idx += 2
+                try? await Task.sleep(nanoseconds: 150_000_000)
             }
         }
+    }
+
+    /// 预热：把接下来几首的播放直链提前解析好，点开就是秒播（漫游/推荐列表加载后调用）
+    func prewarm(_ tracks: [Track], count: Int = 4) {
+        prewarmMany(tracks, count: count)
     }
 
     private func prefetchNext() {

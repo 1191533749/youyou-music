@@ -120,7 +120,7 @@ struct FMView: View {
             error = "取不到漫游歌曲，稍后重试"
             return
         }
-        player.prewarm(songs, count: 5)
+        player.prewarmMany(songs, count: 15)
         player.play(songs, startAt: 0, roaming: true)
         withAnimation { started = true }
         breathing = true

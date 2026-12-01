@@ -48,6 +48,7 @@ struct RootView: View {
                     NowPlayingView(onClose: { showPlayer = false })
                         .environmentObject(session)
                         .environmentObject(player)
+                        .interactiveDismissDisabled(true)
                 }
             } else {
                 LoginView()

@@ -70,14 +70,6 @@ struct NowPlayingView: View {
                 .onEnded { v in
                     // 左右滑动：关闭播放页
                     if v.translation.width > 90 && abs(v.translation.height) < 120 { onClose() }
-                    // 封面界面（非歌词界面）上下滑动：切换上一首/下一首
-                    if !showLyrics, abs(v.translation.height) > 70, abs(v.translation.width) < 80 {
-                        if v.translation.height < 0 {
-                            player.playNext()
-                        } else {
-                            player.playPrevious()
-                        }
-                    }
                 }
         )
         .task(id: player.current?.id) {
@@ -152,9 +144,32 @@ struct NowPlayingView: View {
             Spacer(minLength: 0)
             CoverView(url: player.current?.coverURL, size: 240)
                 .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
-            Text("双击收藏 · 点一下看歌词").font(.caption2).foregroundColor(.white.opacity(0.45))
+                .contentShape(Rectangle())
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 25)
+                        .onEnded { g in
+                            guard abs(g.translation.height) > 55, abs(g.translation.width) < 80 else { return }
+                            if g.translation.height < 0 {
+                                player.playNext()
+                            } else {
+                                player.playPrevious()
+                            }
+                        }
+                )
+            Text("双击收藏 · 上下滑动切歌 · 点一下看歌词").font(.caption2).foregroundColor(.white.opacity(0.45))
             Spacer(minLength: 0)
         }
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 40)
+                .onEnded { g in
+                    guard abs(g.translation.height) > 70, abs(g.translation.width) < 90 else { return }
+                    if g.translation.height < 0 {
+                        player.playNext()
+                    } else {
+                        player.playPrevious()
+                    }
+                }
+        )
     }
 
     private var lyricsView: some View {

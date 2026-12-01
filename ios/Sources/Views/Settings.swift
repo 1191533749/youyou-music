@@ -317,7 +317,7 @@ struct SettingsView: View {
                         if let u = URL(string: "https://yy.ytw.asia/") { UIApplication.shared.open(u) }
                     } label: {
                         HStack {
-                            Text("悠悠音乐官网")
+                            Text("悠悠官网")
                             Spacer()
                             Text("yy.ytw.asia").font(.footnote).foregroundColor(.secondary)
                             Image(systemName: "arrow.up.right.square").font(.footnote).foregroundColor(.secondary)

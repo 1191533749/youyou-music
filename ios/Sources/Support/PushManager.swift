@@ -94,6 +94,7 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         if (cached ?? loadConfig())?.mode != "immediate" {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
         }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [recallIdentifier])
     }
 
     private func onBackground() {
@@ -101,8 +102,50 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         scheduleIfNeeded()
     }
 
+    private let recallIdentifier = "yy.push.recall"
+    private let recallTitles = [
+        "夜深了，来首安静的歌",
+        "该休息啦，听首歌放松一下",
+        "好久没听歌了，回来坐坐",
+        "今天想听点什么？",
+        "悠悠音乐等你回来",
+    ]
+    private let recallBodies = [
+        "忙碌一整天，给自己放一首喜欢的歌",
+        "把喜欢的歌完整地听下去",
+        "换首新歌，换种心情",
+        "已为你准备好推荐，点开就听",
+        "安静听一会儿歌，休息一下",
+    ]
+
+    /// 内置召回：超过 6 小时没打开 App 就弹一条（不需要后台配置），22:00-07:00 不打扰
+    private func scheduleBuiltinRecall() {
+        let now = Date()
+        let lastOpen = UserDefaults.standard.double(forKey: lastOpenKey)
+        var fire = now.addingTimeInterval(60)
+        if lastOpen > 0 {
+            let idleFire = Date(timeIntervalSince1970: lastOpen + 6 * 3600)
+            fire = idleFire > now ? idleFire : now.addingTimeInterval(60)
+        }
+        fire = adjustForQuietHours(fire, start: 22, end: 7)
+        guard fire > now else { return }
+        let content = UNMutableNotificationContent()
+        content.title = recallTitles.randomElement() ?? "来听首歌吧"
+        content.body = recallBodies.randomElement() ?? "把喜欢的歌完整地听下去"
+        content.sound = .default
+        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fire)
+        let request = UNNotificationRequest(identifier: recallIdentifier, content: content,
+                                            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [recallIdentifier])
+        UNUserNotificationCenter.current().add(request) { _ in }
+    }
+
     private func scheduleIfNeeded() {
-        guard let cfg = cached ?? loadConfig(), !cfg.title.isEmpty else { return }
+        guard let cfg = cached ?? loadConfig(), !cfg.title.isEmpty else {
+            // 后台没配推送时，用内置召回兜底
+            scheduleBuiltinRecall()
+            return
+        }
         if UserDefaults.standard.string(forKey: shownKey) == cfg.id { return }
 
         let now = Date()
