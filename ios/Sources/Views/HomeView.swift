@@ -319,6 +319,33 @@ struct HomeView: View {
         loading = false
     }
 
+    /// 只保留“里面歌曲能播”的推荐歌单（并发校验前 8 个）
+    private func filterPlayableRecommend() async {
+        guard let token = session.token, !recommend.isEmpty else { return }
+        let candidates = Array(recommend.prefix(8))
+        var good: [PlaylistSummary] = []
+        await withTaskGroup(of: PlaylistSummary?.self) { group in
+            for p in candidates {
+                group.addTask { await Self.playlistPlayable(p, token: token) }
+            }
+            for await r in group {
+                if let r { good.append(r) }
+            }
+        }
+        await MainActor.run { self.recommend = good }
+    }
+
+    private static func playlistPlayable(_ p: PlaylistSummary, token: String) async -> PlaylistSummary? {
+        guard let res = try? await NetEaseAPI.playlistDetail(p.id) else { return nil }
+        for t in res.tracks.prefix(2) {
+            let path = "/auth/stream-token?id=\(t.id)&fast=1"
+            if let d = try? await YouyouAPI.request(path, token: token, timeout: 7), (d["ok"] as? Bool) == true {
+                return p
+            }
+        }
+        return nil
+    }
+
     private func loadQishui() async {
         guard let token = session.token else { return }
         if let d = try? await YouyouAPI.request("/auth/qishui/feed?count=8", token: token),
