@@ -29,6 +29,23 @@ enum CommentAPI {
         }
     }
 
+
+    /// 把排队中的评论补发出去（回到前台/网络恢复时调用）；返回成功条数
+    @discardableResult
+    static func flushPending(token: String?) async -> Int {
+        guard let token else { return 0 }
+        var sent = 0
+        for p in PendingCommentStore.all() {
+            if (try? await post(trackId: p.trackId, text: p.text, token: token)) != nil {
+                PendingCommentStore.remove(id: p.id)
+                sent += 1
+            } else if Date().timeIntervalSince1970 - p.at > 7 * 24 * 3600 {
+                PendingCommentStore.remove(id: p.id)
+            }
+        }
+        return sent
+    }
+
     static func post(trackId: Int, text: String, token: String) async throws -> RemoteComment {
         let d = try await YouyouAPI.request("/auth/comment", method: "POST",
                                             body: ["trackId": trackId, "text": text], token: token)

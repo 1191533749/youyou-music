@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @EnvironmentObject var session: Session
@@ -62,8 +63,12 @@ struct RootView: View {
             // 切换底部页面时，让各页面收起搜索框（推荐页据此清空输入框）
             NotificationCenter.default.post(name: Notification.Name("yy.tabChanged"), object: nil)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await CommentAPI.flushPending(token: session.token) }
+        }
         .task {
             Notify.remindLater()
+            await CommentAPI.flushPending(token: session.token)
             try? await Task.sleep(nanoseconds: 900_000_000)
             await autoPlayIfNeeded()
             let auto = (UserDefaults.standard.object(forKey: "fx.autoUpdate") as? Bool) ?? true

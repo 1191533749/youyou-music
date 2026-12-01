@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerEngine
@@ -38,7 +39,13 @@ struct NowPlayingView: View {
                 .clipped()
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { favoriteCurrent() }
-                .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { showLyrics.toggle() } }
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.2)) { showLyrics.toggle() }
+                    // 之前歌词没拉到时，点一下重新尝试获取
+                    if showLyrics && lines.isEmpty {
+                        Task { await loadLyrics() }
+                    }
+                }
             if let err = player.error {
                 Text(err).font(.caption).foregroundColor(.red).padding(.top, 2)
             }
@@ -64,7 +71,10 @@ struct NowPlayingView: View {
                     if v.translation.width > 90 && abs(v.translation.height) < 120 { onClose() }
                 }
         )
-        .task(id: player.current?.id) { await loadLyrics() }
+        .task(id: player.current?.id) {
+            await loadLyrics()
+            await CommentAPI.flushPending(token: session.token)
+        }
         .sheet(isPresented: $showQueue) { queueSheet }
         .sheet(isPresented: $showComments) { commentSheet }
         .sheet(isPresented: $showVolume) { volumeSheet }
@@ -400,8 +410,10 @@ struct NowPlayingView: View {
                     return
                 }
             }
+            // 网络最终失败：评论落盘排队，回到前台/网络恢复后自动补发
+            PendingCommentStore.add(trackId: tid, text: text)
             await MainActor.run {
-                commentError = lastError?.localizedDescription ?? "发送失败，请稍后重试"
+                commentError = "网络不稳，评论已排队，网络恢复后会自动发出"
             }
         }
     }

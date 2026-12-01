@@ -905,8 +905,12 @@ final class PlayerEngine: NSObject, ObservableObject {
         let wanted = level ?? requestedLevel
         downloadMessage = "正在下载…"
         var urlStr: String?
-        // 1) 优先用服务端解析的直链（QQ 会员线路：在线能播的歌都能下载）
-        if let official = await officialURL(track) {
+        // 0) 正在播放/刚播放过：直接复用已经解析好的直链，省一次网络往返（下载更快）
+        if let cached = urlCache[track.id], let at = urlCacheAt[track.id], Date().timeIntervalSince(at) < 600 {
+            urlStr = cached
+        }
+        // 1) 否则用服务端解析的直链（QQ 会员线路：在线能播的歌都能下载）
+        if urlStr == nil, let official = await officialURL(track) {
             urlStr = official
         }
         // 2) 网易云官方音源接口

@@ -51,21 +51,42 @@ struct YouyouPlaylistDetailView: View {
         .task { await reload() }
     }
 
+    private func cacheKey() -> String { "youyou.playlistDetail.\(playlistId)" }
+
+    private func loadCache() {
+        guard let d = UserDefaults.standard.data(forKey: cacheKey()),
+              let list = try? JSONDecoder().decode([FavoriteRef].self, from: d) else { return }
+        if refs.isEmpty { refs = list }
+    }
+
+    private func saveCache() {
+        if let d = try? JSONEncoder().encode(refs) { UserDefaults.standard.set(d, forKey: cacheKey()) }
+    }
+
     private func reload() async {
         guard let token = session.token else {
             loading = false
             failed = true
             return
         }
+        loadCache()
         loading = true
         failed = false
-        do {
-            refs = try await YouyouAPI.playlistDetail(token: token, id: playlistId)
-        } catch {
-            // 首选服务端接口；失败时用本地收藏兜底（新建的空歌单也能正常显示）
-            refs = []
-            failed = refs.isEmpty
+        var lastError: Error?
+        for attempt in 0..<3 {
+            do {
+                refs = try await YouyouAPI.playlistDetail(token: token, id: playlistId)
+                saveCache()
+                loading = false
+                return
+            } catch {
+                lastError = error
+                if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(700_000_000) * UInt64(attempt + 1)) }
+            }
         }
+        _ = lastError
+        // 三次都失败：有本地缓存就继续显示缓存，没有才提示失败
+        failed = refs.isEmpty
         loading = false
     }
 }

@@ -6,6 +6,17 @@ enum YouyouAPI {
     /// 登录后由 Session 写入，供播放引擎取官方音源使用
     static var authToken: String?
 
+    /// 统一的会话：网络短暂不可用时等一会儿而不是直接失败，并复用连接减少跨境握手
+    private static let session: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 12
+        cfg.timeoutIntervalForResource = 40
+        cfg.waitsForConnectivity = true
+        cfg.httpMaximumConnectionsPerHost = 4
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
+
     static func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, token: String? = nil, timeout: TimeInterval = 12) async throws -> [String: Any] {
         guard URL(string: base + path) != nil else {
             throw NSError(domain: "youyou", code: -1, userInfo: [NSLocalizedDescriptionKey: "地址错误"])
@@ -82,7 +93,7 @@ enum YouyouAPI {
         }
         yyBreadcrumb("req \(method) " + path)
         let started = Date()
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         let ms = Int(Date().timeIntervalSince(started) * 1000)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         yyBreadcrumb("res \(status) \(method) \(path) \(ms)ms \(data.count)B")
