@@ -471,6 +471,22 @@ final class PlayerEngine: NSObject, ObservableObject {
            Date().timeIntervalSince(at) < 600 {
             return playStream(track, url: cached, source: prewarmedSource[track.id] ?? "已校验音源")
         }
+        // 汽水歌曲：先试服务端 track_v2 原声（需要后台配置汽水 Cookie），拿不到再按歌名匹配
+        if track.source == "qishui", !track.sourceId.isEmpty {
+            let qs = track.sourceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.sourceId
+            let qsTask: Task<String?, Never> = Task {
+                guard let tok = YouyouAPI.authToken else { return nil }
+                if let d = try? await YouyouAPI.request("/auth/qishui/stream?id=" + qs, token: tok, timeout: 10),
+                   let url = d["stream"] as? String, url.hasPrefix("http") {
+                    return url
+                }
+                return nil
+            }
+            if let url = await Self.awaitWithTimeout(qsTask, 1.6), !url.isEmpty {
+                return playStream(track, url: url, source: "汽水原声")
+            }
+        }
+
         // QQ 曲库的歌：会员音源是权威线路，不给第三方抢跑，避免放到别的版本
         if track.source == "qq", !track.sourceId.isEmpty {
             let officialTask: Task<String?, Never> = Task { await self.officialURL(track) }
