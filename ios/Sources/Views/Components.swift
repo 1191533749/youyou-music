@@ -39,11 +39,12 @@ struct RemoteImage: View {
     let url: String?
     var fallback: AnyView? = nil
     @State private var image: UIImage?
+    @State private var loadedURL: String?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let image {
+            if let image, loadedURL == url {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if failed {
                 fallback ?? AnyView(Color.secondary.opacity(0.18))
@@ -56,19 +57,19 @@ struct RemoteImage: View {
     }
 
     private func load() async {
-        guard let url, let u = URL(string: url) else { failed = true; return }
+        guard let url, let u = URL(string: url) else { await MainActor.run { self.failed = true }; return }
         // 本地文件（已下载歌曲的封面）直接读，不走网络
         if u.isFileURL {
             if let img = UIImage(contentsOfFile: u.path) {
-                await MainActor.run { self.image = img; self.failed = false }
+                await MainActor.run { self.image = img; self.loadedURL = url; self.failed = false }
             } else {
-                await MainActor.run { failed = true }
+                await MainActor.run { self.failed = true }
             }
             return
         }
         // 有本地缓存直接用，不联网
         if let hit = ImageCache.shared.image(for: url) {
-            await MainActor.run { self.image = hit; self.failed = false }
+            await MainActor.run { self.image = hit; self.loadedURL = url; self.failed = false }
             return
         }
         for attempt in 0..<3 {
@@ -80,12 +81,12 @@ struct RemoteImage: View {
                let code = (resp as? HTTPURLResponse)?.statusCode, code < 400,
                let img = UIImage(data: data) {
                 ImageCache.shared.store(img, for: url)
-                await MainActor.run { self.image = img; self.failed = false }
+                await MainActor.run { self.image = img; self.loadedURL = url; self.failed = false }
                 return
             }
             if attempt < 2 { try? await Task.sleep(nanoseconds: 500_000_000) }
         }
-        await MainActor.run { failed = true }
+        await MainActor.run { self.failed = true }
     }
 }
 

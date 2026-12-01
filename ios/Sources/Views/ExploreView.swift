@@ -100,16 +100,6 @@ struct ExploreView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .pageBackground()
-            .sheet(item: $openPlaylist) { p in
-                NavigationStack {
-                    PlaylistDetailView(playlistId: p.id, title: p.name)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("完成") { openPlaylist = nil }
-                            }
-                        }
-                }
-            }
             .sheet(isPresented: $showReorder) {
                 CategoryOrderSheet(cats: cats) { list in
                     catsRaw = list.joined(separator: ",")
@@ -120,7 +110,7 @@ struct ExploreView: View {
     }
 
     private func heroCard(_ p: PlaylistSummary) -> some View {
-        Button { openPlaylist = p } label: {
+        NavigationLink { PlaylistDetailView(playlistId: p.id, title: p.name) } label: {
 
             ZStack(alignment: .bottomLeading) {
                 AsyncImage(url: URL(string: p.coverURL ?? "")) { phase in
@@ -148,13 +138,14 @@ struct ExploreView: View {
             }
             .frame(height: 190)
             .clipShape(RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
             .padding(.horizontal)
         }
         .buttonStyle(.plain)
     }
 
     private func smallCard(_ p: PlaylistSummary) -> some View {
-        Button { openPlaylist = p } label: {
+        NavigationLink { PlaylistDetailView(playlistId: p.id, title: p.name) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
@@ -181,6 +172,7 @@ struct ExploreView: View {
                 Text(p.name).font(.caption2).lineLimit(2).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

@@ -149,9 +149,8 @@ struct HomeView: View {
                     }
 
                     if !qishui.isEmpty {
-                        section("汽水推荐") {
+                        section("热门音乐") {
                             HStack {
-                                Text("来自汽水音乐的热门").font(.caption2).foregroundColor(.secondary)
                                 Spacer()
                                 Button {
                                     Task { await loadQishui() }
@@ -308,8 +307,10 @@ struct HomeView: View {
         if let g = try? await NetEaseAPI.newSongs(limit: 60), !g.isEmpty {
             guess = Array(g.shuffled().prefix(18))
         }
-        // 汽水音乐推荐
+        // 汽水音乐推荐（服务端只给能整首播放的）
         await loadQishui()
+        // 推荐歌单：验证里面前两首真能播，播不了的歌单不展示
+        await filterPlayableRecommend()
         // 预取猜你喜欢前 12 首，点歌即播
         if !guess.isEmpty { player.prewarmMany(guess, count: 12) }
         // 轮播封面：用推荐歌单封面填充（不足 6 张时剩余用内置图兜底）
