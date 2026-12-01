@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import SwiftUI
 
 /// 一键网络诊断：逐个打关键接口并测耗时，生成可直接发给开发者的报告
 enum DiagRunner {
