@@ -66,7 +66,11 @@ struct RootView: View {
             NotificationCenter.default.post(name: Notification.Name("yy.tabChanged"), object: nil)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            Task { await CommentAPI.flushPending(token: session.token) }
+            Task {
+                await CommentAPI.flushPending(token: session.token)
+                // 回到前台重新拉一次推送配置：后台改完保存，用户切回 App 就生效
+                await PushManager.shared.refresh(token: session.token)
+            }
         }
         .task(id: session.token) {
             await PushManager.shared.refresh(token: session.token)
