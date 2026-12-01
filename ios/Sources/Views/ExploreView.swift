@@ -7,6 +7,7 @@ struct ExploreView: View {
     @State private var loading = false
     @State private var pending = ""
     @State private var showReorder = false
+    @State private var openPlaylist: PlaylistSummary?
     @State private var showSearchPrompt = false
     @State private var searchQuery = ""
     @State private var goResults = false
@@ -99,6 +100,16 @@ struct ExploreView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .pageBackground()
+            .sheet(item: $openPlaylist) { p in
+                NavigationStack {
+                    PlaylistDetailView(playlistId: p.id, title: p.name)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("完成") { openPlaylist = nil }
+                            }
+                        }
+                }
+            }
             .sheet(isPresented: $showReorder) {
                 CategoryOrderSheet(cats: cats) { list in
                     catsRaw = list.joined(separator: ",")
@@ -109,7 +120,8 @@ struct ExploreView: View {
     }
 
     private func heroCard(_ p: PlaylistSummary) -> some View {
-        NavigationLink { PlaylistDetailView(playlistId: p.id, title: p.name) } label: {
+        Button { openPlaylist = p } label: {
+
             ZStack(alignment: .bottomLeading) {
                 AsyncImage(url: URL(string: p.coverURL ?? "")) { phase in
                     if case .success(let img) = phase {
@@ -142,7 +154,7 @@ struct ExploreView: View {
     }
 
     private func smallCard(_ p: PlaylistSummary) -> some View {
-        NavigationLink { PlaylistDetailView(playlistId: p.id, title: p.name) } label: {
+        Button { openPlaylist = p } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)

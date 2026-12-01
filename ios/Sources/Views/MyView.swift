@@ -351,6 +351,10 @@ struct FavoritesView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("我的喜欢")
+        .task {
+            let tracks = session.favorites.compactMap(track(from:))
+            if !tracks.isEmpty { player.prewarmMany(tracks, count: 10) }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

@@ -211,9 +211,11 @@ struct SettingsView: View {
                             Text(q.label).tag(q)
                         }
                     }
+                    .pickerStyle(.navigationLink)
                     Picker("音效", selection: Binding(get: { player.soundEffect }, set: { player.setEffect($0) })) {
                         ForEach(SoundEffect.allCases) { e in Text(e.rawValue).tag(e) }
                     }
+                    .pickerStyle(.navigationLink)
                     Picker("定时", selection: Binding(
                         get: { (player.sleepRemaining ?? 0) / 60 },
                         set: { player.setSleepTimer(minutes: $0) }
@@ -224,6 +226,7 @@ struct SettingsView: View {
                         Text("60 分钟").tag(60)
                         Text("90 分钟").tag(90)
                     }
+                    .pickerStyle(.navigationLink)
                 }
 
                 Section("外观") {
@@ -231,6 +234,7 @@ struct SettingsView: View {
                         Text("浅色").tag("浅色")
                         Text("深色").tag("深色")
                     }
+                    .pickerStyle(.navigationLink)
                     if scheme == .dark {
                         LabeledContent("背景", value: "深色模式不适用")
                             .foregroundColor(.secondary)
@@ -240,10 +244,12 @@ struct SettingsView: View {
                                 Text(name).tag(hex)
                             }
                         }
+                    .pickerStyle(.navigationLink)
                     }
                     Picker("播放样式", selection: $playerStyle) {
-                        ForEach(["默认", "黑胶", "沉浸式"], id: \.self) { Text($0) }
+                        ForEach(["默认", "黑胶", "沉浸"], id: \.self) { Text($0) }
                     }
+                    .pickerStyle(.navigationLink)
                     Toggle("歌词翻译", isOn: $showTranslation)
                     Toggle("自动播放", isOn: $autoplayOn)
                 }

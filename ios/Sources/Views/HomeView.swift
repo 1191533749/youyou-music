@@ -275,6 +275,8 @@ struct HomeView: View {
         if let g = try? await NetEaseAPI.newSongs(limit: 60), !g.isEmpty {
             guess = Array(g.shuffled().prefix(18))
         }
+        // 预取猜你喜欢前 12 首，点歌即播
+        if !guess.isEmpty { player.prewarmMany(guess, count: 12) }
         // 轮播封面：用推荐歌单封面填充（不足 6 张时剩余用内置图兜底）
         let covers = recommend.shuffled().compactMap { $0.coverURL }.filter { !$0.isEmpty }
         if !covers.isEmpty { carouselCovers = covers }

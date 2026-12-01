@@ -146,7 +146,7 @@ struct NowPlayingView: View {
         Group {
             switch playerStyle {
             case "黑胶": vinylCover
-            case "沉浸式": immersiveCover
+            case "沉浸", "沉浸式": immersiveCover
             default: defaultCover
             }
         }

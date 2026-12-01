@@ -127,7 +127,6 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
             let idleFire = Date(timeIntervalSince1970: lastOpen + 6 * 3600)
             fire = idleFire > now ? idleFire : now.addingTimeInterval(60)
         }
-        fire = adjustForQuietHours(fire, start: 22, end: 7)
         guard fire > now else { return }
         let content = UNMutableNotificationContent()
         content.title = recallTitles.randomElement() ?? "来听首歌吧"
@@ -155,14 +154,13 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
             fire = now.addingTimeInterval(8)
         } else if cfg.showAt > 0 {
             let scheduled = Date(timeIntervalSince1970: cfg.showAt / 1000)
-            fire = max(scheduled, now.addingTimeInterval(8))
+            fire = max(scheduled, now.addingTimeInterval(6))
         } else if lastOpen > 0 {
             let idleFire = Date(timeIntervalSince1970: lastOpen + Double(cfg.delayHours) * 3600)
             if idleFire > now { fire = idleFire }
         }
         guard fire > now.addingTimeInterval(5) else { return }
         // 夜间静默：落在静默时段就顺延到静默结束
-        fire = adjustForQuietHours(fire, start: cfg.quietStart, end: cfg.quietEnd)
 
         let content = UNMutableNotificationContent()
         content.title = "悠悠音乐"

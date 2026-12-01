@@ -55,17 +55,23 @@ struct SearchView: View {
     private func doSearch() async {
         guard !query.isEmpty else { return }
         searching = true
-        do {
-            let all = try await NetEaseAPI.search(query)
-            // 秒出结果，然后后台逐条校验音源，播不了的自动移除（官网铁律）
+        // 1) QQ 曲库通常最快，先秒出结果，用户不用干等
+        let quick = await NetEaseAPI.searchQQ(query, limit: 12)
+        if !quick.isEmpty {
+            results = quick
+            searched = true
+        }
+        // 2) 再合并网易云结果（最多等 1.8 秒），到了就替换
+        let all = try? await NetEaseAPI.search(query)
+        if let all, !all.isEmpty {
             results = all
-            searched = true
-            searching = false
-            await verifyAndFilter(all)
-        } catch {
+        } else if quick.isEmpty {
             results = []
-            searched = true
-            searching = false
+        }
+        searched = true
+        searching = false
+        if let all, !all.isEmpty {
+            await verifyAndFilter(all)
         }
     }
 

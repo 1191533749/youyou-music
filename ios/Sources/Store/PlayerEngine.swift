@@ -129,6 +129,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     private var cacheTasks: [Int: URLSessionDownloadTask] = [:]
     private var prewarmedSource: [Int: String] = [:]
     private var prewarmTask: Task<Void, Never>?
+    private var fastBlocked: Set<Int> = []
     private var lastNowPlayingProgress: Double = -1
 
     private func setupRemoteCommands() {
@@ -495,7 +496,7 @@ final class PlayerEngine: NSObject, ObservableObject {
 
         // 快速通道：按 ID 直取直链，很多时候 0.3-0.5 秒就回
         let fastTask: Task<String?, Never> = Task {
-            guard track.source != "qq", track.id > 0 else { return nil }
+            guard track.source != "qq", track.id > 0, !self.fastBlocked.contains(track.id) else { return nil }
             return await self.officialURL(track, captureLyric: false, fast: true)
         }
         // 硬预算：2 秒内必须换源，逐条卡时间
@@ -584,7 +585,22 @@ final class PlayerEngine: NSObject, ObservableObject {
             foundTrack = asset.tracks(withMediaType: .audio).first
             sem.signal()
         }
-        guard sem.wait(timeout: .now() + 0.4) == .success, let track = foundTrack else { return item }
+        if sem.wait(timeout: .now() + 0.4) == .success, let track = foundTrack {
+            installEQ(on: item, track: track)
+        } else {
+            // 首播时音轨还没加载好：异步补挂，避免整首都没有音效
+            asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, let t = asset.tracks(withMediaType: .audio).first else { return }
+                    self.installEQ(on: item, track: t)
+                }
+            }
+        }
+        return item
+    }
+
+    /// 给播放项挂十段均衡器（切换音效只改增益，不重建播放项）
+    private func installEQ(on item: AVPlayerItem, track: AVAssetTrack) {
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: Unmanaged.passUnretained(audioEQ).toOpaque(),
@@ -597,14 +613,13 @@ final class PlayerEngine: NSObject, ObservableObject {
         var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks,
                                                 kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
-        guard status == noErr, let created = tap else { return item }
+        guard status == noErr, let created = tap else { return }
         let params = AVMutableAudioMixInputParameters(track: track)
         params.audioTapProcessor = created
         let mix = AVMutableAudioMix()
         mix.inputParameters = [params]
         item.audioMix = mix
         currentTap = created
-        return item
     }
 
     // ---- 本地音频缓存 ----
@@ -759,6 +774,7 @@ final class PlayerEngine: NSObject, ObservableObject {
                     urlCacheAt.removeValue(forKey: cur.id)
                     if lastStreamFailID != cur.id {
                         lastStreamFailID = cur.id
+                        fastBlocked.insert(cur.id)
                         Task { await loadCurrent() }
                     } else {
                         error = "这首暂时播放不了，换一首试试"
@@ -775,6 +791,7 @@ final class PlayerEngine: NSObject, ObservableObject {
                     lastStreamFailID = id
                     urlCache.removeValue(forKey: id)
                     streamBlocked.remove(id)
+                    fastBlocked.insert(id)
                     Task { await loadCurrent() }
                 } else {
                     error = "这首暂时播放不了，换一首试试"
