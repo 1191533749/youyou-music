@@ -75,6 +75,7 @@ function applyVersion(version, installer, portable, installerSize, portableSize)
 /** iOS 下载按钮：可在 SITE_CONFIG 里改链接，也可直接改 index.html 里 #ios-github / #ios-site 的 href */
 function applyIos() {
   setText('ios-version', `v${SITE_CONFIG.iosVersion}`)
+  setText('ios-current-version', `v${SITE_CONFIG.iosVersion}`)
   const gh = document.getElementById('ios-github')
   if (gh) {
     gh.href = SITE_CONFIG.iosGithubUrl

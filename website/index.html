@@ -134,8 +134,8 @@
             <span class="gradient-text">完整地听下去</span>
           </h1>
           <p class="hero__sub">
-            悠悠音乐是一款 Windows 桌面音乐客户端：邮箱验证码登录悠悠账号，收藏、歌单、每日推荐、
-            私人漫游一应俱全，任何音源的歌都能收藏，换台电脑登录即恢复；拿不到完整音频的歌曲会自动匹配完整音源，绝不给你听半截。听到想留的歌，直接下到本地。
+            悠悠音乐是一款 Windows 桌面 + iOS 音乐客户端：邮箱验证码登录悠悠账号，收藏、歌单、每日推荐、
+            私人漫游一应俱全，任何音源的歌都能收藏，换台设备登录即恢复；拿不到完整音频的歌曲会自动匹配完整音源，绝不给你听半截。听到想留的歌，直接下到本地。
           </p>
           
           <div class="hero__actions">
@@ -175,8 +175,9 @@
           </div>
 
           <p class="hero__note">
-            当前版本 <strong id="current-version">—</strong>
+            PC 端当前版本 <strong id="current-version">—</strong>
             <span id="version-note"></span>
+            · iOS 端 <strong id="ios-current-version">v5.2.1</strong>
           </p>
         </div>
 
@@ -231,11 +232,11 @@
         <div class="grid">
           <article class="card glass">
             <h3>悠悠账号</h3>
-            <p>邮箱验证码登录，收藏、歌单、昵称与头像多设备实时同步；任何音源的歌都能收藏，换台电脑登录即恢复。</p>
+            <p>邮箱验证码登录，收藏、歌单、昵称与头像多设备实时同步（Windows 与 iOS 共用同一个账号）；任何音源的歌都能收藏，换台设备登录即恢复。</p>
           </article>
           <article class="card glass">
             <h3>下载歌曲</h3>
-            <p>播放页和搜索结果的单曲行都能直接下载，进度就显示在那一行上；可选保持原格式，或转成 320 kbps 的 MP3（内置 ffmpeg，不用另装）。</p>
+            <p>播放页和搜索结果的单曲行都能直接下载，进度就显示在那一行上；可选保持原格式，或转成 320 kbps 的 MP3（内置 ffmpeg，不用另装）。iOS 端下载会连同封面与歌词一起保存。</p>
           </article>
           <article class="card glass">
             <h3>完整音源自动匹配</h3>
@@ -273,12 +274,24 @@
             <h3>内置更新</h3>
             <p>启动时自动检查新版本，倒计时后可一键更新；便携版自替换，安装版静默安装。</p>
           </article>
+          <article class="card glass">
+            <h3>锁屏与控制中心（iOS）</h3>
+            <p>锁屏和控制中心直接显示封面、歌名与进度，能播放/暂停、切上一首下一首、拖动进度，切歌时信息实时跟随。</p>
+          </article>
+          <article class="card glass">
+            <h3>三种播放模式（双端）</h3>
+            <p>单曲循环、列表循环、随机播放，播放页点一下切换，播完自动按当前模式接着放。</p>
+          </article>
+          <article class="card glass">
+            <h3>十段均衡器音效（双端）</h3>
+            <p>流行、摇滚、电子、古典、爵士、低音、清澈七种音效；在线播放切换立即生效，不打断正在播放的歌。</p>
+          </article>
         </div>
       </section>
 
       <section id="ios" class="section">
         <h2 class="section__title">iOS 版</h2>
-        <p class="section__sub">iPhone / iPad 原生客户端（SwiftUI），和 Windows 端共用同一个悠悠账号，收藏、歌单、头像多设备同步。</p>
+        <p class="section__sub">iPhone / iPad 原生客户端（SwiftUI）· 与 Windows 端同一账号，收藏、歌单、头像云端同步</p>
         <div class="grid">
           <article class="card glass">
             <h3>下载方式</h3>
@@ -288,6 +301,11 @@
               <a class="btn btn--green" id="ios-site" href="https://yy.ytw.asia/dl/ios" target="_blank" rel="noreferrer">本站下载</a>
             </div>
             <p style="margin-top:10px;color:#6b7280;font-size:13px">当前版本 <strong id="ios-version">v5.2.1</strong> · iOS 16.0+</p>
+            <p style="margin-top:8px;color:#6b7280;font-size:13px;line-height:1.7">
+              没有签名工具？去 <a href="https://qnq.ytw.asia/" target="_blank" rel="noreferrer" style="color:#0a84ff">qnq.ytw.asia</a> 安装全能签；
+              获取证书点 🍑<a href="https://qm.qq.com/q/z4MfsaOUwg" target="_blank" rel="noreferrer" style="color:#0a84ff">桃子</a>（粉丝价，需要关注抖音
+              <a href="https://v.douyin.com/RIHM7s6Hlec/" target="_blank" rel="noreferrer" style="color:#0a84ff">_._.._.__.._._.</a>）。
+            </p>
           </article>
           <article class="card glass">
             <h3>功能</h3>
