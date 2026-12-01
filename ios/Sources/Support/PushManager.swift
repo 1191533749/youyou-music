@@ -63,6 +63,23 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         )
         cached = cfg
         if let e = try? JSONEncoder().encode(cfg) { UserDefaults.standard.set(e, forKey: configKey) }
+        // 立即推送：保存后约 8 秒就弹，前台/后台/锁屏都能收到（不需要等“未打开时长”）
+        if cfg.mode == "immediate" {
+            fireImmediate(cfg)
+        }
+    }
+
+    private func fireImmediate(_ cfg: Config) {
+        guard UserDefaults.standard.string(forKey: shownKey) != cfg.id else { return }
+        let content = UNMutableNotificationContent()
+        content.title = cfg.title
+        content.body = cfg.body
+        content.sound = .default
+        content.userInfo = ["link": cfg.link]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 8, repeats: false)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(request) { _ in }
+        UserDefaults.standard.set(cfg.id, forKey: shownKey)
     }
 
     private func loadConfig() -> Config? {
@@ -73,7 +90,10 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
 
     private func onForeground() {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastOpenKey)
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+        // 定时推送关了 App 就取消；立即推送保留（前台也会弹横幅，方便测试）
+        if (cached ?? loadConfig())?.mode != "immediate" {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+        }
     }
 
     private func onBackground() {
@@ -87,14 +107,15 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
 
         let now = Date()
         let lastOpen = UserDefaults.standard.double(forKey: lastOpenKey)
-        var fire = now.addingTimeInterval(20)
-        if lastOpen > 0 {
+        var fire = now.addingTimeInterval(8)
+        if cfg.mode == "immediate" {
+            fire = now.addingTimeInterval(8)
+        } else if cfg.showAt > 0 {
+            let scheduled = Date(timeIntervalSince1970: cfg.showAt / 1000)
+            fire = max(scheduled, now.addingTimeInterval(8))
+        } else if lastOpen > 0 {
             let idleFire = Date(timeIntervalSince1970: lastOpen + Double(cfg.delayHours) * 3600)
             if idleFire > now { fire = idleFire }
-        }
-        if cfg.showAt > 0 {
-            let scheduled = Date(timeIntervalSince1970: cfg.showAt / 1000)
-            if scheduled > fire { fire = scheduled }
         }
         guard fire > now.addingTimeInterval(5) else { return }
         // 夜间静默：落在静默时段就顺延到静默结束
