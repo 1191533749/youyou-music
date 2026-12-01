@@ -698,7 +698,8 @@ final class PlayerEngine: NSObject, ObservableObject {
         return (t.id, false)
     }
 
-    private static func awaitWithTimeout<T>(_ task: Task<T, Never>, _ seconds: Double) async -> T? {
+    /// 可选结果的任务超时：Task<T?, Never> 超时就返回 nil，不会把 Optional 套两层
+    private static func awaitWithTimeout<T>(_ task: Task<T?, Never>, _ seconds: Double) async -> T? {
         await withTaskGroup(of: T?.self) { group in
             group.addTask { await task.value }
             group.addTask {
