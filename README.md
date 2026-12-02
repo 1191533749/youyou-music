@@ -21,15 +21,15 @@ Windows 桌面客户端：**Electron + React + TypeScript** 实现，音频后�
 
 **最新版本 v0.6.0** · 支持 **Windows 10 / 11（64 位）**（Electron 33 已不支持 Windows 7/8/8.1，也没有 32 位产物）
 
-**iOS 版 v5.2.1** · 支持 **iOS 16.0 及以上**（iPhone 8 及之后机型、iPad），未签名 IPA，需自签安装
+**iOS 版 v5.2.2** · 支持 **iOS 16.0 及以上**（iPhone 8 及之后机型、iPad），未签名 IPA，需自签安装
 
 ## iOS 客户端
 
 iPhone / iPad 原生客户端：**SwiftUI + AVPlayer**，与 Windows 端共用同一个悠悠账号（邮箱验证码登录，收藏 / 歌单 / 昵称 / 头像云端同步）。
 
 - 源码：本仓库 [`ios/`](ios/) 目录，构建 workflow 见 [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml)
-- 版本：**v5.2.1**，支持 **iOS 16.0 及以上**
-- 下载：**[GitHub Release](https://github.com/1191533749/youyou-music/releases/tag/ios-5.2.1)**（`Youyou-unsigned.ipa`）或 [官网](https://yy.ytw.asia)
+- 版本：**v5.2.2**，支持 **iOS 16.0 及以上**
+- 下载：**[GitHub Release](https://github.com/1191533749/youyou-music/releases/tag/ios-5.2.2)**（`Youyou-unsigned.ipa`）或 [官网](https://yy.ytw.asia)
 - 安装：未签名包，需要全能签 / ESign / AltStore 等工具签名后安装
 
 已实现：推荐 / 排行榜 / 搜索（优先 QQ 会员音源，热门歌 0.3-0.6 秒出声）、歌单 / 专辑 / 歌手、每日推荐、私人漫游、历史记录、播放详情页歌词（含按歌名兜底）、十段均衡器音效（在线播放同样生效）、音量与系统音量联动、定时关闭、单曲 / 列表 / 随机三种播放模式、锁屏与控制中心媒体控制、评论与点赞、下载（音频 + 封面 + 歌词）。
