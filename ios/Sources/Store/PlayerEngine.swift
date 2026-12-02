@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import UIKit
+import WidgetKit
 
 @MainActor
 final class PlayerEngine: NSObject, ObservableObject {
@@ -636,6 +637,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         prefetchNext()
         prewarm(Array(queue.dropFirst(index + 1)), count: 3)
         updateNowPlaying()
+        publishNowPlaying()
         // 边播边缓存到本地：下次再听直接从本地起播
         cacheAudioBehind(url, track: track)
         return true
@@ -821,6 +823,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         isPlaying = true
         isLoading = false
         updateNowPlaying()
+        publishNowPlaying()
     }
 
     private func tick() {
@@ -907,11 +910,34 @@ final class PlayerEngine: NSObject, ObservableObject {
         }
     }
 
+    /// 把当前播放状态写给桌面小组件，并刷新小组件时间线
+    private func publishNowPlaying() {
+        guard let t = current else {
+            NowPlayingShared.write(title: "", artist: "", isPlaying: false, coverData: nil)
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+        let cachedCover: Data? = t.coverURL.flatMap { ImageCache.shared.image(for: $0)?.jpegData(compressionQuality: 0.85) }
+        NowPlayingShared.write(title: t.name, artist: t.artistText, isPlaying: isPlaying, coverData: cachedCover)
+        WidgetCenter.shared.reloadAllTimelines()
+        // 封面还没缓存就异步补拉一次，再刷新
+        if cachedCover == nil, let cover = t.coverURL, let u = URL(string: cover) {
+            Task { [weak self] in
+                if let (data, _) = try? await URLSession.shared.data(from: u),
+                   let img = UIImage(data: data) {
+                    ImageCache.shared.store(img, for: cover)
+                    self?.publishNowPlaying()
+                }
+            }
+        }
+    }
+
     func toggle() {
         if streaming {
             if isPlaying { av.pause() } else { av.play() }
             isPlaying.toggle()
             updateNowPlaying()
+            publishNowPlaying()
             return
         }
         if isPlaying {
@@ -922,6 +948,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             isPlaying = true
         }
         updateNowPlaying()
+        publishNowPlaying()
     }
 
     func seek(_ t: Double) {

@@ -142,6 +142,12 @@ struct RootView: View {
             q.first(where: { $0.name == name })?.value?.removingPercentEncoding ?? ""
         }
         let last = parts.last ?? ""
+        // 桌面小组件控制：播放/暂停/上一首/下一首
+        if host == "playpause" { player.toggle(); return }
+        if host == "play" { if !player.isPlaying { player.toggle() }; return }
+        if host == "pause" { if player.isPlaying { player.toggle() }; return }
+        if host == "next" { player.playNext(); return }
+        if host == "prev" { player.playPrevious(); return }
         if let id = Int(last), host == "track" || host.isEmpty {
             Task {
                 if let t = try? await NetEaseAPI.songDetail(id) {
