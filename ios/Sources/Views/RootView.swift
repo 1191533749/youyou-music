@@ -85,15 +85,7 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.widgetCommand"))) { note in
-            guard let cmd = note.object as? String else { return }
-            switch cmd {
-            case "playpause": player.toggle()
-            case "next": player.playNext()
-            case "prev": player.playPrevious()
-            case "like":
-                if let t = player.current { Task { await session.toggleFavorite(t) } }
-            default: break
-            }
+            if let cmd = note.object as? String { handleWidgetCommand(cmd) }
         }
         .onChange(of: player.current?.id) { _ in refreshWidgetLiked() }
         .onChange(of: session.favorites) { _ in refreshWidgetLiked() }
@@ -117,6 +109,7 @@ struct RootView: View {
         }
         .task {
             Notify.remindLater()
+            runPendingWidgetCommand()
             await CommentAPI.flushPending(token: session.token)
             try? await Task.sleep(nanoseconds: 900_000_000)
             await autoPlayIfNeeded()
@@ -138,6 +131,26 @@ struct RootView: View {
         guard autoplay, player.current == nil, session.isLoggedIn else { return }
         guard let songs = try? await NetEaseAPI.newSongs(limit: 20), !songs.isEmpty else { return }
         player.play(songs.shuffled(), startAt: 0, roaming: false)
+    }
+
+    /// 小组件按钮命令：播放暂停/上一首/下一首/喜欢
+    private func handleWidgetCommand(_ cmd: String) {
+        switch cmd {
+        case "playpause": player.toggle()
+        case "next": player.playNext()
+        case "prev": player.playPrevious()
+        case "like":
+            if let t = player.current { Task { await session.toggleFavorite(t) } }
+        default: break
+        }
+    }
+
+    /// App 冷启动被小组件唤起时，补执行落盘的命令
+    private func runPendingWidgetCommand() {
+        let d = UserDefaults.standard
+        guard let cmd = d.string(forKey: "yy.pendingWidgetCmd"), !cmd.isEmpty else { return }
+        d.removeObject(forKey: "yy.pendingWidgetCmd")
+        handleWidgetCommand(cmd)
     }
 
     private func refreshWidgetLiked() {

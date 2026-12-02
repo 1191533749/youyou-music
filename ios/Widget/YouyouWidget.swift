@@ -13,36 +13,6 @@ struct NowPlayingEntry: TimelineEntry {
     let cover: UIImage?
 }
 
-// ---- 交互意图：在扩展进程里执行，写命令 + Darwin 通知唤醒 App ----
-struct PrevIntent: AppIntent {
-    static var title: LocalizedStringResource = "上一首"
-    func perform() async throws -> some IntentResult {
-        WidgetCommandCenter.send("prev")
-        return .result()
-    }
-}
-struct NextIntent: AppIntent {
-    static var title: LocalizedStringResource = "下一首"
-    func perform() async throws -> some IntentResult {
-        WidgetCommandCenter.send("next")
-        return .result()
-    }
-}
-struct PlayPauseIntent: AppIntent {
-    static var title: LocalizedStringResource = "播放/暂停"
-    func perform() async throws -> some IntentResult {
-        WidgetCommandCenter.send("playpause")
-        return .result()
-    }
-}
-struct LikeIntent: AppIntent {
-    static var title: LocalizedStringResource = "喜欢"
-    func perform() async throws -> some IntentResult {
-        WidgetCommandCenter.send("like")
-        return .result()
-    }
-}
-
 struct NowPlayingProvider: TimelineProvider {
     func placeholder(in context: Context) -> NowPlayingEntry {
         NowPlayingEntry(date: Date(), title: "悠悠音乐", artist: "打开 App 播放歌曲", isPlaying: false, isLiked: false, coverURL: "", cover: nil)
@@ -104,28 +74,34 @@ struct YouyouWidgetView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 26) {
+        HStack(spacing: 24) {
+            Button(intent: LikeIntent()) {
+                Image(systemName: entry.isLiked ? "heart.fill" : "heart")
+                    .font(.body).foregroundColor(.red)
+            }
             Button(intent: PrevIntent()) {
-                Image(systemName: "backward.fill").font(.title2)
+                Image(systemName: "backward.fill").font(.title3)
             }
             Button(intent: PlayPauseIntent()) {
-                Image(systemName: entry.isPlaying ? "pause.fill" : "play.fill").font(.title).foregroundColor(.red)
+                Image(systemName: entry.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.title2)
             }
             Button(intent: NextIntent()) {
-                Image(systemName: "forward.fill").font(.title2)
-            }
-            Button(intent: LikeIntent()) {
-                Image(systemName: entry.isLiked ? "heart.fill" : "heart").font(.title2).foregroundColor(.red)
+                Image(systemName: "forward.fill").font(.title3)
             }
         }
         .buttonStyle(.plain)
         .tint(.primary)
+        .contentShape(Rectangle())
+        .padding(.vertical, 9)
+        .padding(.horizontal, 20)
+        .background(Capsule().fill(.ultraThinMaterial))
     }
 
     private var mediumView: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
-                coverView.frame(width: 54, height: 54)
+                coverView.frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.title.isEmpty ? "悠悠音乐" : entry.title).font(.headline).lineLimit(2)
                     Text(entry.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
@@ -134,14 +110,15 @@ struct YouyouWidgetView: View {
             }
             controls
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private var smallView: some View {
         VStack(spacing: 8) {
-            coverView.frame(width: 48, height: 48)
+            coverView.frame(width: 44, height: 44)
             Button(intent: PlayPauseIntent()) {
-                Image(systemName: entry.isPlaying ? "pause.fill" : "play.fill").font(.title2).foregroundColor(.red)
+                Image(systemName: entry.isPlaying ? "pause.fill" : "play.fill").font(.title2)
             }
             .buttonStyle(.plain)
             HStack(spacing: 18) {
