@@ -1,5 +1,4 @@
 import SwiftUI
-import WidgetKit
 import UIKit
 
 struct RootView: View {
@@ -84,11 +83,6 @@ struct RootView: View {
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.widgetCommand"))) { note in
-            if let cmd = note.object as? String { handleWidgetCommand(cmd) }
-        }
-        .onChange(of: player.current?.id) { _ in refreshWidgetLiked() }
-        .onChange(of: session.favorites) { _ in refreshWidgetLiked() }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.openLink"))) { note in
             if let link = note.object as? String { openDeepLink(link) }
         }
@@ -109,7 +103,6 @@ struct RootView: View {
         }
         .task {
             Notify.remindLater()
-            runPendingWidgetCommand()
             await CommentAPI.flushPending(token: session.token)
             try? await Task.sleep(nanoseconds: 900_000_000)
             await autoPlayIfNeeded()
@@ -133,32 +126,6 @@ struct RootView: View {
         player.play(songs.shuffled(), startAt: 0, roaming: false)
     }
 
-    /// 小组件按钮命令：播放暂停/上一首/下一首/喜欢
-    private func handleWidgetCommand(_ cmd: String) {
-        switch cmd {
-        case "playpause": player.toggle()
-        case "next": player.playNext()
-        case "prev": player.playPrevious()
-        case "like":
-            if let t = player.current { Task { await session.toggleFavorite(t) } }
-        default: break
-        }
-    }
-
-    /// App 冷启动被小组件唤起时，补执行落盘的命令
-    private func runPendingWidgetCommand() {
-        let d = UserDefaults.standard
-        guard let cmd = d.string(forKey: "yy.pendingWidgetCmd"), !cmd.isEmpty else { return }
-        d.removeObject(forKey: "yy.pendingWidgetCmd")
-        handleWidgetCommand(cmd)
-    }
-
-    private func refreshWidgetLiked() {
-        guard let t = player.current else { NowPlayingShared.writeLiked(false); return }
-        NowPlayingShared.writeLiked(session.isFavorite(t))
-        WidgetCenter.shared.reloadAllTimelines()
-    }
-
     private func handleDeepLink(_ url: URL) {
         guard url.scheme == "youyou" else { return }
         openDeepLink(url.absoluteString)
@@ -175,12 +142,6 @@ struct RootView: View {
             q.first(where: { $0.name == name })?.value?.removingPercentEncoding ?? ""
         }
         let last = parts.last ?? ""
-        // 桌面小组件控制：播放/暂停/上一首/下一首
-        if host == "playpause" { player.toggle(); return }
-        if host == "play" { if !player.isPlaying { player.toggle() }; return }
-        if host == "pause" { if player.isPlaying { player.toggle() }; return }
-        if host == "next" { player.playNext(); return }
-        if host == "prev" { player.playPrevious(); return }
         if let id = Int(last), host == "track" || host.isEmpty {
             Task {
                 if let t = try? await NetEaseAPI.songDetail(id) {
