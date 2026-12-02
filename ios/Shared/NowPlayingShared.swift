@@ -42,7 +42,7 @@ enum NowPlayingShared {
 
 /// 小组件按钮命令：扩展进程写命令 + Darwin 通知唤醒正在播放/后台的 App（无需打开 App）
 enum WidgetCommandCenter {
-    static let note = "asia.ytw.youyou.widget.cmd" as CFNotificationName
+    static let note = CFNotificationName("asia.ytw.youyou.widget.cmd" as CFString)
     static func send(_ command: String) {
         let d = UserDefaults(suiteName: NowPlayingShared.appGroup) ?? .standard
         d.set(command, forKey: "widgetCmd")
