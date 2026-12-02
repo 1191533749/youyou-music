@@ -4,7 +4,7 @@ import SwiftUI
 
 /// 一键网络诊断：逐个打关键接口并测耗时，生成可直接发给开发者的报告
 enum DiagRunner {
-    static func run(token: String?) async -> String {
+    static func run(token: String?, progress: ((String) -> Void)? = nil) async -> String {
         var lines: [String] = []
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
@@ -15,11 +15,15 @@ enum DiagRunner {
         lines.append("时间 \(df.string(from: Date()))")
         lines.append("")
 
+        var done = 0
+        let total = 8
         func probe(_ name: String, _ op: () async -> Bool) async {
+            progress?("正在检测：\(name)（\(done + 1)/\(total)）")
             let t0 = Date()
             let ok = await op()
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             lines.append("\(ok ? "OK " : "FAIL") \(name) · \(ms)ms")
+            done += 1
         }
 
         lines.append("— 接口连通性（单次请求，含重试）—")
@@ -35,7 +39,7 @@ enum DiagRunner {
                 (try? await YouyouAPI.request("/auth/stream-token?id=-1&name=%E6%99%B4%E5%A4%A9&artist=%E5%91%A8%E6%9D%B0%E4%BC%A6&mid=0039MnYb0qxYhV", token: token)) != nil
             }
             await probe("GET /auth/stream-token（网易云曲目）") {
-                (try? await YouyouAPI.request("/auth/stream-token?id=186016&name=%E6%99%B4%E5%A4%A9&artist=%E5%91%A8%E6%9D%B0%E4%BC%A6", token: token)) != nil
+                (try? await YouyouAPI.request("/auth/stream-token?id=186016&fast=1&name=%E6%99%B4%E5%A4%A9&artist=%E5%91%A8%E6%9D%B0%E4%BC%A6", token: token, timeout: 8)) != nil
             }
             await probe("GET /auth/comments") {
                 (try? await YouyouAPI.request("/auth/comments?trackId=186016")) != nil

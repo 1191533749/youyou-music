@@ -200,6 +200,7 @@ struct SettingsView: View {
     @State private var showEmail = false
     @State private var diagnosing = false
     @State private var showDiag = false
+    @State private var diagProgress = ""
     @State private var diagReport = ""
 
     var body: some View {
@@ -311,12 +312,16 @@ struct SettingsView: View {
                     Button(diagnosing ? "诊断中…" : "开始诊断") {
                         Task {
                             diagnosing = true
-                            diagReport = await DiagRunner.run(token: session.token)
+                            diagProgress = "正在检测…"
+                            diagReport = await DiagRunner.run(token: session.token) { diagProgress = $0 }
                             diagnosing = false
                             showDiag = true
                         }
                     }
                     .disabled(diagnosing)
+                    if diagnosing {
+                        Text(diagProgress).font(.caption).foregroundColor(.secondary)
+                    }
 
                     Button("重置统计") { NetDiag.reset() }
                         .foregroundColor(.red)

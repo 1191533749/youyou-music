@@ -495,50 +495,100 @@ final class PlayerEngine: NSObject, ObservableObject {
             }
         }
 
-        // 其余歌曲：官方直链 + 客户端多源并行，谁先可用用谁
-        let officialTask: Task<String?, Never> = Task { await self.officialURL(track) }
-        let externalTask: Task<ExternalAudio?, Never> = Task { await ExternalSources.resolveFirst(track) }
-        // 网易云直链也并行抢跑（有登录态/CDN 可达时通常最快）
-        let neteaseTask: Task<String?, Never> = Task {
-            var lvl: QualityLevel? = self.requestedLevel
-            while let l = lvl {
-                if let r = try? await NetEaseAPI.songURL(track.id, level: l.rawValue), let u = r.url, !u.isEmpty {
-                    return u
-                }
-                lvl = l.downgrade
-            }
-            return nil
-        }
-
-        // 快速通道：按 ID 直取直链，很多时候 0.3-0.5 秒就回
-        let fastTask: Task<String?, Never> = Task {
-            guard track.source != "qq", track.id > 0, !self.fastBlocked.contains(track.id) else { return nil }
-            return await self.officialURL(track, captureLyric: false, fast: true)
-        }
-        // 硬预算：2 秒内必须换源，逐条卡时间
-        if let u = await Self.awaitWithTimeout(fastTask, 1.2) {
-            officialTask.cancel(); externalTask.cancel(); neteaseTask.cancel()
-            return playStream(track, url: u, source: "快速音源")
-        }
-        if let u = await Self.awaitWithTimeout(officialTask, 0.9) {
-            externalTask.cancel(); neteaseTask.cancel()
-            return playStream(track, url: u, source: "官方线路")
-        }
-        if let u = await Self.awaitWithTimeout(neteaseTask, 0.9) {
-            externalTask.cancel()
-            return playStream(track, url: u, source: "网易云音源")
-        }
-        if let ext = await Self.awaitWithTimeout(externalTask, 1.5) {
-            return playStream(track, url: ext.url, source: ext.source)
-        }
-        // 兜底：官方线路再给 2 秒
-        if let u = await Self.awaitWithTimeout(officialTask, 2.0) {
-            return playStream(track, url: u, source: "官方线路")
+        // 其余歌曲：所有音源真·并行抢跑，2 秒内谁先可用用谁
+        if let (source, url) = await resolveOne(track) {
+            return playStream(track, url: url, source: source)
         }
         if let cu = urlCache[track.id] {
             return playStream(track, url: cu, source: "缓存")
         }
         return false
+    }
+
+    /// 并行抢跑所有可用音源，2.2 秒硬截止，返回 (音源名, 直链)
+    private func resolveOne(_ track: Track) async -> (String, String)? {
+        if let c = urlCache[track.id], let at = urlCacheAt[track.id],
+           Date().timeIntervalSince(at) < 300, !c.isEmpty {
+            return (prewarmedSource[track.id] ?? "已校验音源", c)
+        }
+        let level = self.requestedLevel
+        let allowFast = track.source != "qq" && track.id > 0 && !fastBlocked.contains(track.id)
+        return await withTaskGroup(of: (String, String)?.self) { group -> (String, String)? in
+            group.addTask { await Self.raceStreams(track, level: level, allowFast: allowFast) }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                return nil
+            }
+            for await r in group {
+                if let r { group.cancelAll(); return r }
+            }
+            return nil
+        }
+    }
+
+    /// 子任务：四个源同时跑，第一个成功即返回
+    nonisolated private static func raceStreams(_ track: Track, level: QualityLevel, allowFast: Bool) async -> (String, String)? {
+        return await withTaskGroup(of: (String, String)?.self) { group in
+            group.addTask { await Self.srcFast(track, allowFast: allowFast) }
+            group.addTask { await Self.srcNetease(track, level: level) }
+            group.addTask { await Self.srcExternal(track) }
+            group.addTask { await Self.srcOfficial(track) }
+            for await r in group {
+                if let r { group.cancelAll(); return r }
+            }
+            return nil
+        }
+    }
+
+    nonisolated private static func srcFast(_ track: Track, allowFast: Bool) async -> (String, String)? {
+        guard allowFast else { return nil }
+        if let u = await fetchStreamURL(track, fast: true) { return ("快速音源", u) }
+        return nil
+    }
+
+    nonisolated private static func srcNetease(_ track: Track, level: QualityLevel) async -> (String, String)? {
+        var lvl: QualityLevel? = level
+        while let l = lvl {
+            if let r = try? await NetEaseAPI.songURL(track.id, level: l.rawValue), let u = r.url, !u.isEmpty {
+                return ("网易云音源", u)
+            }
+            lvl = l.downgrade
+        }
+        return nil
+    }
+
+    nonisolated private static func srcExternal(_ track: Track) async -> (String, String)? {
+        if let e = await ExternalSources.resolveFirst(track) {
+            return (e.source, e.url)
+        }
+        return nil
+    }
+
+    nonisolated private static func srcOfficial(_ track: Track) async -> (String, String)? {
+        if let u = await fetchStreamURL(track, fast: false) { return ("官方线路", u) }
+        return nil
+    }
+
+    /// 不带歌词的服务端取流（静态、可并行、6 秒超时，绝不卡住）
+    nonisolated private static func fetchStreamURL(_ track: Track, fast: Bool) async -> String? {
+        guard let tok = YouyouAPI.authToken else { return nil }
+        let idParam = track.source == "qishui" ? "" : String(track.id)
+        let q = track.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.name
+        let a = track.artistText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.artistText
+        var path = "/auth/stream-token?id=\(idParam)&name=" + q + "&artist=" + a
+        if track.source == "qq", !track.sourceId.isEmpty {
+            let m = track.sourceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? track.sourceId
+            path += "&mid=" + m
+        } else if fast, track.id > 0 {
+            path += "&fast=1"
+        }
+        if let d = try? await YouyouAPI.request(path, token: tok, timeout: 6) {
+            if let u = d["stream"] as? String, u.hasPrefix("http") { return u }
+            if let t = d["t"] as? String {
+                return "https://yy.ytw.asia/player-api/audio?id=\(track.id)&t=" + t + "&k=" + YouyouAPI.appKey
+            }
+        }
+        return nil
     }
 
     private func officialURL(_ track: Track, captureLyric: Bool = true, fast: Bool = false) async -> String? {
@@ -557,7 +607,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             // 快速通道：按 ID 直取 320k 直链（对标 kumone 的 pyncmd），不搜索不匹配
             path += "&fast=1"
         }
-        if let d = try? await YouyouAPI.request(path, token: tok, timeout: 20) {
+        if let d = try? await YouyouAPI.request(path, token: tok, timeout: 8) {
             if captureLyric, let ly = d["lyric"] as? [[String: Any]] {
                 lyricFromServer = ly
             }
@@ -1116,7 +1166,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             guard let self else { return }
             var idx = 0
             while idx < min(count, tracks.count), !Task.isCancelled {
-                let slice = Array(tracks.dropFirst(idx).prefix(2))
+                let slice = Array(tracks.dropFirst(idx).prefix(3))
                 await withTaskGroup(of: Void.self) { group in
                     for t in slice {
                         group.addTask { @MainActor [weak self] in
@@ -1124,22 +1174,16 @@ final class PlayerEngine: NSObject, ObservableObject {
                             if let c = self.urlCache[t.id], let at = self.urlCacheAt[t.id],
                                Date().timeIntervalSince(at) < 300, !c.isEmpty { return }
                             if self.streamBlocked.contains(t.id) { return }
-                            var u: String? = nil
-                            if t.source != "qq", t.id > 0 {
-                                u = await self.officialURL(t, captureLyric: false, fast: true)
+                            if let (src, u) = await self.resolveOne(t) {
+                                self.urlCache[t.id] = u
+                                self.urlCacheAt[t.id] = Date()
+                                self.prewarmedSource[t.id] = src
                             }
-                            if u == nil {
-                                u = await self.officialURL(t, captureLyric: false)
-                            }
-                            guard let u, !u.isEmpty else { return }
-                            self.urlCache[t.id] = u
-                            self.urlCacheAt[t.id] = Date()
-                            self.prewarmedSource[t.id] = (t.source == "qq" ? "QQ音乐会员" : "官方线路")
                         }
                     }
                 }
-                idx += 2
-                try? await Task.sleep(nanoseconds: 150_000_000)
+                idx += 3
+                try? await Task.sleep(nanoseconds: 120_000_000)
             }
         }
     }
