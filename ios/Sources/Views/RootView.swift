@@ -76,6 +76,13 @@ struct RootView: View {
         .task(id: session.token) {
             await PushManager.shared.refresh(token: session.token)
         }
+        .task {
+            // 前台每 20 秒轮询一次推送配置：后台改完保存，App 开着也能在 20 秒内弹出
+            while !Task.isCancelled {
+                await PushManager.shared.refresh(token: session.token)
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.openLink"))) { note in
             if let link = note.object as? String { openDeepLink(link) }
         }

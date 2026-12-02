@@ -76,7 +76,7 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         content.body = cfg.body.isEmpty ? (recallBodies.randomElement() ?? "来听首歌吧") : cfg.body
         content.sound = .default
         content.userInfo = ["link": cfg.link]
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 8, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(request) { _ in }
         UserDefaults.standard.set(cfg.id, forKey: shownKey)
@@ -149,9 +149,9 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
 
         let now = Date()
         let lastOpen = UserDefaults.standard.double(forKey: lastOpenKey)
-        var fire = now.addingTimeInterval(8)
+        var fire = now.addingTimeInterval(3)
         if cfg.mode == "immediate" {
-            fire = now.addingTimeInterval(8)
+            fire = now.addingTimeInterval(3)
         } else if cfg.showAt > 0 {
             let scheduled = Date(timeIntervalSince1970: cfg.showAt / 1000)
             fire = max(scheduled, now.addingTimeInterval(6))

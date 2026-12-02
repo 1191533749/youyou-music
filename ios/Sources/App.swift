@@ -15,6 +15,7 @@ struct YouyouApp: App {
         ])
         CrashReporter.shared.install()
         PushManager.shared.setup()
+        TelemetryReporter.reportOnce()
         UITableView.appearance().backgroundColor = .clear
         UICollectionView.appearance().backgroundColor = .clear
         UIScrollView.appearance().backgroundColor = .clear
