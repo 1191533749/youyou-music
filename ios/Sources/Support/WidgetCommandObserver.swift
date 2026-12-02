@@ -9,6 +9,7 @@ final class WidgetCommandObserver {
         guard !started else { return }
         started = true
         let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let note = "asia.ytw.youyou.widget.cmd" as CFString
         CFNotificationCenterAddObserver(
             center,
             Unmanaged.passUnretained(self).toOpaque(),
@@ -17,7 +18,7 @@ final class WidgetCommandObserver {
                 let self2 = Unmanaged<WidgetCommandObserver>.fromOpaque(observer).takeUnretainedValue()
                 self2.route()
             },
-            WidgetCommandCenter.note,
+            note,
             nil,
             .deliverImmediately
         )
