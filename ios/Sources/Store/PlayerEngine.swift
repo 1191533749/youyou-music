@@ -913,12 +913,12 @@ final class PlayerEngine: NSObject, ObservableObject {
     /// 把当前播放状态写给桌面小组件，并刷新小组件时间线
     private func publishNowPlaying() {
         guard let t = current else {
-            NowPlayingShared.write(title: "", artist: "", isPlaying: false, coverData: nil)
+            NowPlayingShared.write(title: "", artist: "", isPlaying: false, coverURL: "", coverData: nil)
             WidgetCenter.shared.reloadAllTimelines()
             return
         }
         let cachedCover: Data? = t.coverURL.flatMap { ImageCache.shared.image(for: $0)?.jpegData(compressionQuality: 0.85) }
-        NowPlayingShared.write(title: t.name, artist: t.artistText, isPlaying: isPlaying, coverData: cachedCover)
+        NowPlayingShared.write(title: t.name, artist: t.artistText, isPlaying: isPlaying, coverURL: t.coverURL ?? "", coverData: cachedCover)
         WidgetCenter.shared.reloadAllTimelines()
         // 封面还没缓存就异步补拉一次，再刷新
         if cachedCover == nil, let cover = t.coverURL, let u = URL(string: cover) {

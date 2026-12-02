@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import UIKit
 
 struct RootView: View {
@@ -83,6 +84,19 @@ struct RootView: View {
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.widgetCommand"))) { note in
+            guard let cmd = note.object as? String else { return }
+            switch cmd {
+            case "playpause": player.toggle()
+            case "next": player.playNext()
+            case "prev": player.playPrevious()
+            case "like":
+                if let t = player.current { Task { await session.toggleFavorite(t) } }
+            default: break
+            }
+        }
+        .onChange(of: player.current?.id) { _ in refreshWidgetLiked() }
+        .onChange(of: session.favorites) { _ in refreshWidgetLiked() }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("yy.openLink"))) { note in
             if let link = note.object as? String { openDeepLink(link) }
         }
@@ -124,6 +138,12 @@ struct RootView: View {
         guard autoplay, player.current == nil, session.isLoggedIn else { return }
         guard let songs = try? await NetEaseAPI.newSongs(limit: 20), !songs.isEmpty else { return }
         player.play(songs.shuffled(), startAt: 0, roaming: false)
+    }
+
+    private func refreshWidgetLiked() {
+        guard let t = player.current else { NowPlayingShared.writeLiked(false); return }
+        NowPlayingShared.writeLiked(session.isFavorite(t))
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func handleDeepLink(_ url: URL) {
