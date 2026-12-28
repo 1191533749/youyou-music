@@ -8,7 +8,6 @@ struct ExternalAudio {
 
 enum ExternalSources {
     static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
-    static let kuwoUA = "okhttp/3.10.0"
     static let versionMarkers = ["live", "remix", "伴奏", "dj", "cover", "翻唱", "instrumental", "karaoke"]
 
     static func isEnabled(_ id: String) -> Bool {
@@ -27,7 +26,6 @@ enum ExternalSources {
     /// 依次询问所有已启用音源，返回全部可用地址（按音源顺序），供播放时逐个探测。
     static func resolveAll(_ t: Track) async -> [ExternalAudio] {
         var out: [ExternalAudio] = []
-        if isEnabled("kuwo"), let a = await kuwo(t) { out.append(a) }
         if isEnabled("gdstudio"), let a = await gdstudio(t) { out.append(a) }
         if isEnabled("kugou"), let a = await kugou(t) { out.append(a) }
         if isEnabled("qq"), let a = await qq(t) { out.append(a) }
@@ -39,7 +37,6 @@ enum ExternalSources {
     /// 失败即取消其余任务，用户点歌后通常 1-2 秒内就有结果。
     static func resolveFirst(_ t: Track) async -> ExternalAudio? {
         var ops: [(String, (Track) async -> ExternalAudio?)] = []
-        if isEnabled("kuwo") { ops.append(("kuwo", kuwo)) }
         if isEnabled("gdstudio") { ops.append(("gdstudio", gdstudio)) }
         if isEnabled("kugou") { ops.append(("kugou", kugou)) }
         if isEnabled("qq") { ops.append(("qq", qq)) }
@@ -249,77 +246,6 @@ enum ExternalSources {
         return ExternalAudio(source: "QQ音乐", url: url, bitrate: 128)
     }
 
-    static func kuwo(_ t: Track) async -> ExternalAudio? {
-        guard let kw = keyword(t) else { return nil }
-        let u = "https://search.kuwo.cn/r.s?&correct=1&vipver=1&stype=comprehensive&encoding=utf8&rformat=json&mobi=1&show_copyright_off=1&searchapi=6&all=\(kw)"
-        guard let j = try? await getJSON(u), let d = j as? [String: Any] else { return nil }
-        let content = d["content"] as? [[String: Any]] ?? []
-        let musicpage = content.count > 1 ? content[1]["musicpage"] as? [String: Any] : nil
-        let abslist = musicpage?["abslist"] as? [[String: Any]] ?? []
-        var rid: String?
-        for item in abslist.prefix(5) {
-            let title = item["SONGNAME"] as? String ?? ""
-            let artist = item["ARTIST"] as? String ?? ""
-            // 酷我 DURATION 可能是字符串（"269"）、整数或浮点，统一按秒解析
-            let rawDur = item["DURATION"]
-            let durSec: Double
-            if let d = rawDur as? Int { durSec = Double(d) }
-            else if let d = rawDur as? Double { durSec = d }
-            else if let s = rawDur as? String { durSec = Double(s) ?? 0 }
-            else { durSec = 0 }
-            let dur = Int(durSec * 1000)
-            if matches(t, title: title, artist: artist, durationMS: dur) {
-                let musicrid = item["MUSICRID"] as? String ?? ""
-                if let r = musicrid.split(separator: "_").last {
-                    rid = String(r)
-                }
-                break
-            }
-        }
-        guard let rid else { return nil }
-        guard let txt = try? await getText("https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_\(rid)", ua: kuwoUA) else { return nil }
-        let uu = txt.components(separatedBy: CharacterSet.whitespacesAndNewlines).first { $0.hasPrefix("http") } ?? ""
-        guard !uu.isEmpty else { return nil }
-        // 酷我对部分版权受限歌曲不给正片，而是给一段 4 秒左右的语音占位文件
-        // （「当前歌曲仅在酷我音乐手机端最新版可播放」），体积远小于正常音轨。
-        // 用 Range 探针只读响应头拿总字节数，按「总字节数 < 期望秒数 × 8000」判为占位（与 PC 端一致），
-        // 命中就返回 nil，让 QQ/酷狗/汽水等其它音源继续兜底，绝不把语音当歌唱。
-        if await looksLikeKuwoNotice(uu, durationMs: t.durationMs) { return nil }
-        return ExternalAudio(source: "酷我音乐", url: uu, bitrate: nil)
-    }
-
-    /// 判断酷我直链是不是「语音提示占位文件」而不是正片。
-    /// 探测失败或服务器不给总长度时一律返回 false（宁可放，不误杀）。
-    private static func looksLikeKuwoNotice(_ url: String, durationMs: Int) async -> Bool {
-        let expected = Double(durationMs) / 1000
-        guard expected > 30, let u = URL(string: url) else { return false }
-        var req = URLRequest(url: u)
-        req.timeoutInterval = 6
-        req.setValue("bytes=0-98303", forHTTPHeaderField: "Range")
-        req.setValue(kuwoUA, forHTTPHeaderField: "User-Agent")
-        // bytes(for:) 只拿到响应头，不消费正文，随即释放取消任务，不会把整首歌下载下来
-        guard let (_, resp) = try? await URLSession.shared.bytes(for: req),
-              let http = resp as? HTTPURLResponse,
-              http.statusCode == 200 || http.statusCode == 206 else { return false }
-        var total: Int?
-        if let cr = http.value(forHTTPHeaderField: "Content-Range"),
-           let slash = cr.lastIndex(of: "/") {
-            // 格式：bytes 0-98303/181521（"/*" 表示总长度未知）
-            let raw = cr[cr.index(after: slash)...].trimmingCharacters(in: .whitespaces)
-            total = Int(raw)
-        }
-        if total == nil || (total ?? 0) <= 0 {
-            let len = http.expectedContentLength
-            if len > 0 { total = Int(len) }
-        }
-        if total == nil || (total ?? 0) <= 0,
-           let s = http.value(forHTTPHeaderField: "Content-Length"), let v = Int(s), v > 0 {
-            total = v
-        }
-        guard let total, total > 0 else { return false }
-        return Double(total) < expected * 8_000
-    }
-
     private static func getJSON(_ url: String, ua: String? = nil, headers: [String: String] = [:]) async throws -> Any {
         var req = URLRequest(url: URL(string: url)!)
         req.timeoutInterval = 10
@@ -332,11 +258,4 @@ enum ExternalSources {
         return try JSONSerialization.jsonObject(with: data)
     }
 
-    private static func getText(_ url: String, ua: String) async throws -> String {
-        var req = URLRequest(url: URL(string: url)!)
-        req.timeoutInterval = 15
-        req.setValue(ua, forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await URLSession.shared.data(for: req)
-        return String(data: data, encoding: .utf8) ?? ""
-    }
 }
