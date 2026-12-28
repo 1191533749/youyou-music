@@ -15,8 +15,11 @@ struct HomeView: View {
     @State private var searching = false
     @State private var goResults = false
     @State private var page = 0
-    /// 轮播封面（用推荐歌单封面填充，每分钟换一轮）
+    /// 轮播封面（自动换新：每 30 秒换一组 6 张，候选池用完自动再拉一批）
     @State private var carouselCovers: [String] = []
+    @State private var coverPool: [String] = []
+    @State private var recentCovers: [String] = []
+    @State private var coverRefreshing = false
     @State private var qishui: [QishuiTrack] = []
 
     private let themes: [(image: String, title: String, sub: String, keyword: String)] = [
@@ -100,12 +103,6 @@ struct HomeView: View {
                             .tag(i)
                         }
                     }
-                    .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
-                        // 每分钟换一轮轮播封面
-                        if carouselCovers.count > 1 {
-                            withAnimation(.easeInOut(duration: 0.4)) { carouselCovers.shuffle() }
-                        }
-                    }
                     .tabViewStyle(.page(indexDisplayMode: .always))
                     .frame(height: 195)
                     .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -114,6 +111,15 @@ struct HomeView: View {
                         while !Task.isCancelled {
                             try? await Task.sleep(nanoseconds: 4_000_000_000)
                             withAnimation(.easeInOut) { page = (page + 1) % themes.count }
+                        }
+                    }
+                    .task {
+                        // 封面自动换新：首次立马拉一批；之后每 30 秒换一组，池子用完自动再拉新
+                        await rotateCovers(forceFetch: carouselCovers.isEmpty)
+                        while !Task.isCancelled {
+                            try? await Task.sleep(nanoseconds: 30_000_000_000)
+                            if Task.isCancelled { break }
+                            await rotateCovers()
                         }
                     }
 
@@ -294,6 +300,66 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - 轮播封面自动换新
+
+    private static let coverCategories = [
+        "华语", "流行", "摇滚", "民谣", "说唱", "电子", "轻音乐", "欧美", "日语", "韩语",
+        "粤语", "伤感", "治愈", "夜店", "怀旧", "清新", "二次元", "影视", "古典", "爵士"
+    ]
+
+    /// 拉一批新封面：个性化推荐歌单 + 随机两个分类的热门歌单，去重后打乱
+    private func fetchCoverBatch() async -> [String] {
+        var urls: [String] = []
+        if let pl = try? await NetEaseAPI.personalizedPlaylists(limit: 40) {
+            urls += pl.compactMap { $0.coverURL }
+        }
+        for cat in Self.coverCategories.shuffled().prefix(2) {
+            if let more = try? await NetEaseAPI.playlistsByCategory(cat, limit: 30) {
+                urls += more.compactMap { $0.coverURL }
+            }
+        }
+        if urls.isEmpty,
+           let hq = try? await NetEaseAPI.highQuality(cat: "全部", offset: Int.random(in: 0..<120), limit: 30) {
+            urls += hq.compactMap { $0.coverURL }
+        }
+        var seen = Set<String>()
+        return urls.shuffled().filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// 换一组 6 张新封面（不重复最近展示过的）；候选池不够时先去拉一批新的
+    private func rotateCovers(forceFetch: Bool = false) async {
+        if coverRefreshing { return }
+        coverRefreshing = true
+        defer { coverRefreshing = false }
+
+        let validPool = coverPool.filter { !$0.isEmpty }
+        if forceFetch || validPool.count < 6 {
+            let batch = await fetchCoverBatch()
+            var merged = batch + validPool
+            var seen = Set<String>()
+            merged = merged.filter { !$0.isEmpty && seen.insert($0).inserted }
+            let recent = Set(carouselCovers + recentCovers)
+            var fresh = merged.filter { !recent.contains($0) }
+            // 实在没有没看过的（接口返回的还是老数据）才允许复用
+            if fresh.count < 6 { fresh = merged }
+            coverPool = fresh
+        } else {
+            coverPool = validPool
+        }
+
+        // 已经是完整一组 6 张时，拉不到足够新封面就保持现状，不混入内置图
+        if coverPool.count < 6 && carouselCovers.count >= 6 { return }
+        guard !coverPool.isEmpty else { return }
+        let n = min(6, coverPool.count)
+        let next = Array(coverPool.prefix(n))
+        coverPool.removeFirst(n)
+        recentCovers = Array((recentCovers + carouselCovers + next).suffix(60))
+        withAnimation(.easeInOut(duration: 0.45)) {
+            carouselCovers = next
+            page = 0
+        }
+    }
+
     private func load() async {
         loading = true
         async let a = NetEaseAPI.toplist()
@@ -313,9 +379,6 @@ struct HomeView: View {
         await filterPlayableRecommend()
         // 预取猜你喜欢前 12 首，点歌即播
         if !guess.isEmpty { player.prewarmMany(guess, count: 12) }
-        // 轮播封面：用推荐歌单封面填充（不足 6 张时剩余用内置图兜底）
-        let covers = recommend.shuffled().compactMap { $0.coverURL }.filter { !$0.isEmpty }
-        if !covers.isEmpty { carouselCovers = covers }
         loading = false
     }
 
