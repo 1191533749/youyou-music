@@ -280,7 +280,44 @@ enum ExternalSources {
         guard let txt = try? await getText("https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_\(rid)", ua: kuwoUA) else { return nil }
         let uu = txt.components(separatedBy: CharacterSet.whitespacesAndNewlines).first { $0.hasPrefix("http") } ?? ""
         guard !uu.isEmpty else { return nil }
+        // 酷我对部分版权受限歌曲不给正片，而是给一段 4 秒左右的语音占位文件
+        // （「当前歌曲仅在酷我音乐手机端最新版可播放」），体积远小于正常音轨。
+        // 用 Range 探针只读响应头拿总字节数，按「总字节数 < 期望秒数 × 8000」判为占位（与 PC 端一致），
+        // 命中就返回 nil，让 QQ/酷狗/汽水等其它音源继续兜底，绝不把语音当歌唱。
+        if await looksLikeKuwoNotice(uu, durationMs: t.durationMs) { return nil }
         return ExternalAudio(source: "酷我音乐", url: uu, bitrate: nil)
+    }
+
+    /// 判断酷我直链是不是「语音提示占位文件」而不是正片。
+    /// 探测失败或服务器不给总长度时一律返回 false（宁可放，不误杀）。
+    private static func looksLikeKuwoNotice(_ url: String, durationMs: Int) async -> Bool {
+        let expected = Double(durationMs) / 1000
+        guard expected > 30, let u = URL(string: url) else { return false }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 6
+        req.setValue("bytes=0-98303", forHTTPHeaderField: "Range")
+        req.setValue(kuwoUA, forHTTPHeaderField: "User-Agent")
+        // bytes(for:) 只拿到响应头，不消费正文，随即释放取消任务，不会把整首歌下载下来
+        guard let (_, resp) = try? await URLSession.shared.bytes(for: req),
+              let http = resp as? HTTPURLResponse,
+              http.statusCode == 200 || http.statusCode == 206 else { return false }
+        var total: Int?
+        if let cr = http.value(forHTTPHeaderField: "Content-Range"),
+           let slash = cr.lastIndex(of: "/") {
+            // 格式：bytes 0-98303/181521（"/*" 表示总长度未知）
+            let raw = cr[cr.index(after: slash)...].trimmingCharacters(in: .whitespaces)
+            total = Int(raw)
+        }
+        if total == nil || (total ?? 0) <= 0 {
+            let len = http.expectedContentLength
+            if len > 0 { total = Int(len) }
+        }
+        if total == nil || (total ?? 0) <= 0,
+           let s = http.value(forHTTPHeaderField: "Content-Length"), let v = Int(s), v > 0 {
+            total = v
+        }
+        guard let total, total > 0 else { return false }
+        return Double(total) < expected * 8_000
     }
 
     private static func getJSON(_ url: String, ua: String? = nil, headers: [String: String] = [:]) async throws -> Any {

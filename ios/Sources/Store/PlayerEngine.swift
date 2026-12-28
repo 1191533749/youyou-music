@@ -703,6 +703,13 @@ final class PlayerEngine: NSObject, ObservableObject {
             guard let tmp,
                   let code = (resp as? HTTPURLResponse)?.statusCode,
                   code == 200 || code == 206 else { return }
+            // 只缓存完整音轨：酷我语音占位/试听片段绝不落盘，避免下次直接从缓存放出提示音
+            let expected = Double(track.durationMs) / 1000
+            if expected > 30 {
+                guard let f = try? AVAudioFile(forReading: tmp) else { return }
+                let secs = Double(f.length) / f.processingFormat.sampleRate
+                if secs < expected * 0.6 { return }
+            }
             try? FileManager.default.moveItem(at: tmp, to: dest)
         }
         cacheTasks[track.id] = task
@@ -712,6 +719,13 @@ final class PlayerEngine: NSObject, ObservableObject {
     private func playLocalFile(_ url: URL, _ track: Track) -> Bool {
         do {
             let f = try AVAudioFile(forReading: url)
+            let secs = Double(f.length) / f.processingFormat.sampleRate
+            let expected = Double(track.durationMs) / 1000
+            if expected > 30, secs < expected * 0.6 {
+                // 旧版本可能把酷我提示音/试听片段缓存成了本地文件：删掉，改走网络重新解析
+                try? FileManager.default.removeItem(at: url)
+                return false
+            }
             av.pause()
             av.replaceCurrentItem(with: nil)
             streaming = false
@@ -730,6 +744,20 @@ final class PlayerEngine: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: url)
             return false
         }
+    }
+
+    /// 本地缓存是否为完整音轨：旧版本可能把酷我语音提示/试听片段缓存成 <id>.mp3，
+    /// 发现是短音频就删掉，让后续逻辑重新从网络解析。
+    private func cachedLooksComplete(_ url: URL, track: Track) -> Bool {
+        let expected = Double(track.durationMs) / 1000
+        guard expected > 30 else { return true }
+        guard let f = try? AVAudioFile(forReading: url) else { return true }
+        let secs = Double(f.length) / f.processingFormat.sampleRate
+        if secs < expected * 0.6 {
+            try? FileManager.default.removeItem(at: url)
+            return false
+        }
+        return true
     }
 
     /// 单首校验（供搜索结果逐条验证用）
@@ -1053,7 +1081,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let dest = dir.appendingPathComponent(name)
         // 0) 播放时已经缓存到本地：直接复制，秒下（不再走网络）
-        if let cached = cachedFile(track.id) {
+        if let cached = cachedFile(track.id), cachedLooksComplete(cached, track: track) {
             if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
             if (try? fm.copyItem(at: cached, to: dest)) != nil {
                 await saveDownloadExtras(base: dest.deletingPathExtension(), track: track)
@@ -1066,7 +1094,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         // 0.5) 后台缓存正在下载同一首：等它下完再复制，避免重复下载抢带宽
         if let running = cacheTasks[track.id], running.state == .running {
             for _ in 0..<240 {
-                if let cached = cachedFile(track.id) {
+                if let cached = cachedFile(track.id), cachedLooksComplete(cached, track: track) {
                     if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
                     if (try? fm.copyItem(at: cached, to: dest)) != nil {
                         await saveDownloadExtras(base: dest.deletingPathExtension(), track: track)
@@ -1098,6 +1126,12 @@ final class PlayerEngine: NSObject, ObservableObject {
             }
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 || status == 206 else { throw NSError(domain: "yy", code: 2, userInfo: [NSLocalizedDescriptionKey: "http " + String(status)]) }
+            // 下载也要拦住 4 秒语音占位/试听片段，别让用户把提示音存成歌曲
+            let expected = Double(track.durationMs) / 1000
+            if expected > 30, let f = try? AVAudioFile(forReading: tmp) {
+                let secs = Double(f.length) / f.processingFormat.sampleRate
+                if secs < expected * 0.6 { throw NSError(domain: "yy", code: 3, userInfo: [NSLocalizedDescriptionKey: "short audio"]) }
+            }
             if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
             try fm.moveItem(at: tmp, to: dest)
             await saveDownloadExtras(base: dest.deletingPathExtension(), track: track)
