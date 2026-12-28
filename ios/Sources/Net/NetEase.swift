@@ -127,16 +127,16 @@ enum NetEaseAPI {
     }
 
     /// 命中缓存则直接返回（不走网络、不转圈）
-    static func cachedSearch(_ q: String, limit: Int = 30) -> [Track]? {
-        let key = cacheKey(q, offset: 0, limit: limit)
+    static func cachedSearch(_ q: String, limit: Int = 30, namespace: String = "") -> [Track]? {
+        let key = namespace + cacheKey(q, offset: 0, limit: limit)
         if let hit = searchCache[key], Date().timeIntervalSince(hit.time) < searchCacheTTL {
             return hit.values
         }
         return nil
     }
 
-    static func storeSearchCache(_ q: String, limit: Int = 30, values: [Track]) {
-        let key = cacheKey(q, offset: 0, limit: limit)
+    static func storeSearchCache(_ q: String, limit: Int = 30, values: [Track], namespace: String = "") {
+        let key = namespace + cacheKey(q, offset: 0, limit: limit)
         searchCache[key] = (Date(), values)
     }
 
@@ -165,7 +165,7 @@ enum NetEaseAPI {
     }
 
     private static func searchFresh(_ q: String, offset: Int = 0, limit: Int = 30) async throws -> [Track] {
-        async let qqTask = searchQQ(q, limit: 10)
+        async let qqTask = searchQQ(q, limit: 40)
         async let neTask = neteaseSearchTimed(q, offset: offset, limit: limit)
         let qq = await qqTask
         let netease = await neTask
@@ -194,8 +194,8 @@ enum NetEaseAPI {
         })
     }
 
-    /// QQ 音乐搜索（走自家服务器，服务端带会员 cookie 查询曲库）
-    static func searchQQ(_ q: String, limit: Int = 10) async -> [Track] {
+    /// QQ 音乐搜索（走自家服务器，服务端带会员 cookie 查询曲库，一页最多 40 条）
+    static func searchQQ(_ q: String, limit: Int = 40) async -> [Track] {
         let encoded = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
         guard let d = try? await YouyouAPI.request("/search/qq?q=" + encoded + "&limit=" + String(limit), timeout: 8),
               let items = d["items"] as? [[String: Any]] else { return [] }

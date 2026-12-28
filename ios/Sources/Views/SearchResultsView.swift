@@ -26,17 +26,26 @@ struct SearchResultsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             let all = (try? await NetEaseAPI.search(query, limit: 40)) ?? []
-            results = all
-            loading = false
-            // 后台逐条校验，播不了的自动移除（官网铁律）
+            // QQ 结果优先展示
+            let qq = all.filter { $0.source == "qq" }
+            if !qq.isEmpty {
+                results = qq
+                loading = false
+            }
+            // 网易云结果先校验，能播的才和 QQ 合并显示，避免出现后又消失
+            let netease = all.filter { $0.source != "qq" }
+            var bad = Set<Int>()
+            let targets = Array(netease.prefix(24))
             await withTaskGroup(of: (Int, Bool).self) { group in
-                var it = all.prefix(24).makeIterator()
+                var it = targets.makeIterator()
                 for _ in 0..<8 { if let t = it.next() { group.addTask { await player.verifyOne(t) } } }
                 for await (id, good) in group {
-                    if !good { withAnimation { results.removeAll { $0.id == id } } }
+                    if !good { bad.insert(id) }
                     if let t = it.next() { group.addTask { await player.verifyOne(t) } }
                 }
             }
+            results = all.filter { !bad.contains($0.id) }
+            loading = false
         }
     }
 }
