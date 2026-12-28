@@ -44,6 +44,10 @@ final class AdManager {
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue(YouyouAPI.appKey, forHTTPHeaderField: "x-yy-app")
         req.setValue("application/json", forHTTPHeaderField: "accept")
+        // 带上登录凭证：后台可把广告设为「仅指定用户可见」，服务端据此识别当前账号
+        if let token = YouyouAPI.authToken, !token.isEmpty {
+            req.setValue(token, forHTTPHeaderField: "x-yy-auth")
+        }
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         guard let raw = j["ad"] as? [String: Any], !raw.isEmpty else {
