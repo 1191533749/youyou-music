@@ -21,8 +21,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: 悠悠音乐
-        CFBundleShortVersionString: "5.2.2"
-        CFBundleVersion: "92"
+        CFBundleShortVersionString: "5.2.3"
+        CFBundleVersion: "93"
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio

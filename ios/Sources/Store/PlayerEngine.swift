@@ -487,15 +487,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             }
         }
 
-        // QQ 曲库的歌：会员音源是权威线路，不给第三方抢跑，避免放到别的版本
-        if track.source == "qq", !track.sourceId.isEmpty {
-            let officialTask: Task<String?, Never> = Task { await self.officialURL(track) }
-            if let u = await Self.awaitWithTimeout(officialTask, 8.0) {
-                return playStream(track, url: u, source: "QQ音乐会员")
-            }
-        }
-
-        // 其余歌曲：所有音源真·并行抢跑，2 秒内谁先可用用谁
+        // 所有歌曲（含 QQ 曲库）：所有音源真·并行抢跑，官方线路也在其中，2 秒内谁先可用用谁
         if let (source, url) = await resolveOne(track) {
             return playStream(track, url: url, source: source)
         }
@@ -762,8 +754,6 @@ final class PlayerEngine: NSObject, ObservableObject {
     }
 
     private func checkOne(_ t: Track) async -> (Int, Bool) {
-        // QQ 音乐曲目的播放走服务端会员线路，直接视为可播
-        if t.source == "qq" { return (t.id, true) }
         if let _ = urlCache[t.id], let at = urlCacheAt[t.id], Date().timeIntervalSince(at) < 600 {
             return (t.id, true)
         }
@@ -773,7 +763,8 @@ final class PlayerEngine: NSObject, ObservableObject {
             urlCacheAt[t.id] = Date()
             return (t.id, true)
         }
-        if let raw = await officialURL(t), let u = URL(string: raw), await Self.probe(u) {
+        let officialTask: Task<String?, Never> = Task { await self.officialURL(t) }
+        if let raw = await Self.awaitWithTimeout(officialTask, 3.0), let u = URL(string: raw), await Self.probe(u) {
             urlCache[t.id] = raw
             urlCacheAt[t.id] = Date()
             return (t.id, true)

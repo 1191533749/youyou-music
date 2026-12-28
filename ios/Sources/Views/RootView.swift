@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var update: UpdateInfo?
     @State private var neteasePlaylistLink: NeteasePlaylistDeepLink?
     @State private var youPlaylistLink: YouPlaylistDeepLink?
+    @State private var popupAd: AdManager.Ad?
     @AppStorage("fx.bgColor") private var bgColor = "#FFFFFF"
     @AppStorage("fx.autoplay") private var autoplay = true
     @Environment(\.colorScheme) private var scheme
@@ -55,6 +56,14 @@ struct RootView: View {
             }
         }
         .background(pageBackground.ignoresSafeArea())
+        .overlay {
+            if let ad = popupAd {
+                PopupAdView(ad: ad,
+                            onClose: { closePopupAd() },
+                            onTap: { openAd(ad) })
+                    .transition(.opacity)
+            }
+        }
         .onOpenURL { url in
             handleDeepLink(url)
         }
@@ -75,6 +84,14 @@ struct RootView: View {
         }
         .task(id: session.token) {
             await PushManager.shared.refresh(token: session.token)
+        }
+        .task {
+            // 启动后 1~2 秒弹出后台配置的卡片广告：配置拉得快就 1.2 秒弹，拉不到就不弹
+            let fetch = Task { await AdManager.shared.refresh() }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let ad = await fetch.value, AdManager.shared.shouldShow(ad) else { return }
+            AdManager.shared.markShown(ad)
+            withAnimation(.easeOut(duration: 0.25)) { popupAd = ad }
         }
         .task {
             // 前台每 20 秒轮询一次推送配置：后台改完保存，App 开着也能在 20 秒内弹出
@@ -124,6 +141,21 @@ struct RootView: View {
         guard autoplay, player.current == nil, session.isLoggedIn else { return }
         guard let songs = try? await NetEaseAPI.newSongs(limit: 20), !songs.isEmpty else { return }
         player.play(songs.shuffled(), startAt: 0, roaming: false)
+    }
+
+    private func closePopupAd() {
+        withAnimation(.easeOut(duration: 0.2)) { popupAd = nil }
+    }
+
+    private func openAd(_ ad: AdManager.Ad) {
+        let link = ad.link.trimmingCharacters(in: .whitespacesAndNewlines)
+        closePopupAd()
+        guard !link.isEmpty else { return }
+        if link.hasPrefix("youyou://") {
+            openDeepLink(link)
+        } else if let url = URL(string: link) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
     }
 
     private func handleDeepLink(_ url: URL) {

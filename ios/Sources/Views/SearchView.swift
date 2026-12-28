@@ -53,33 +53,58 @@ struct SearchView: View {
     }
 
     private func doSearch() async {
-        guard !query.isEmpty else { return }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
         searching = true
-        // 1) QQ 曲库通常最快，先秒出结果，用户不用干等
-        let quick = await NetEaseAPI.searchQQ(query, limit: 12)
-        if !quick.isEmpty {
-            results = quick
+        // 1) 命中缓存：立刻出结果，不转圈、不走网络
+        if let cached = NetEaseAPI.cachedSearch(q, limit: 30) {
+            results = cached
             searched = true
+            searching = false
+            await verifyAndFilter(cached, for: q)
+            return
         }
-        // 2) 再合并网易云结果（最多等 1.8 秒），到了就替换
-        let all = try? await NetEaseAPI.search(query)
-        if let all, !all.isEmpty {
-            results = all
-        } else if quick.isEmpty {
-            results = []
+        // 2) 首次搜索：QQ 与网易云同时跑，谁先返回先显示谁的，全部回来后再合并替换
+        var qq: [Track] = []
+        var netease: [Track] = []
+        await withTaskGroup(of: (Int, [Track]).self) { group in
+            group.addTask { (0, await NetEaseAPI.searchQQ(q, limit: 10)) }
+            group.addTask { (1, await NetEaseAPI.neteaseSearchTimed(q, offset: 0, limit: 30)) }
+            for await (kind, list) in group {
+                guard query.trimmingCharacters(in: .whitespacesAndNewlines) == q else {
+                    group.cancelAll()
+                    return
+                }
+                if kind == 0 { qq = list } else { netease = list }
+                let merged = NetEaseAPI.merge(qq: qq, netease: netease)
+                if !merged.isEmpty {
+                    results = merged
+                    searched = true
+                    searching = false
+                }
+            }
         }
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines) == q else { return }
+        let merged = NetEaseAPI.merge(qq: qq, netease: netease)
         searched = true
         searching = false
-        if let all, !all.isEmpty {
-            await verifyAndFilter(all)
+        results = merged
+        NetEaseAPI.storeSearchCache(q, limit: 30, values: merged)
+        if !merged.isEmpty {
+            await verifyAndFilter(merged, for: q)
         }
     }
 
-    private func verifyAndFilter(_ all: [Track]) async {
+    private func verifyAndFilter(_ all: [Track], for q: String) async {
         await withTaskGroup(of: (Int, Bool).self) { group in
             var it = all.prefix(24).makeIterator()
             for _ in 0..<8 { if let t = it.next() { group.addTask { await player.verifyOne(t) } } }
             for await (id, good) in group {
+                // 用户已经换了关键词：旧搜索的校验结果不能动新结果
+                guard query.trimmingCharacters(in: .whitespacesAndNewlines) == q else {
+                    group.cancelAll()
+                    return
+                }
                 if !good {
                     withAnimation { results.removeAll { $0.id == id } }
                 }

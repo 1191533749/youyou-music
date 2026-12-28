@@ -260,7 +260,14 @@ enum ExternalSources {
         for item in abslist.prefix(5) {
             let title = item["SONGNAME"] as? String ?? ""
             let artist = item["ARTIST"] as? String ?? ""
-            let dur = (item["DURATION"] as? Int ?? 0) * 1000
+            // 酷我 DURATION 可能是字符串（"269"）、整数或浮点，统一按秒解析
+            let rawDur = item["DURATION"]
+            let durSec: Double
+            if let d = rawDur as? Int { durSec = Double(d) }
+            else if let d = rawDur as? Double { durSec = d }
+            else if let s = rawDur as? String { durSec = Double(s) ?? 0 }
+            else { durSec = 0 }
+            let dur = Int(durSec * 1000)
             if matches(t, title: title, artist: artist, durationMS: dur) {
                 let musicrid = item["MUSICRID"] as? String ?? ""
                 if let r = musicrid.split(separator: "_").last {
