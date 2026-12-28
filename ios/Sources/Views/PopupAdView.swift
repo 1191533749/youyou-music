@@ -94,24 +94,26 @@ struct PopupAdView: View {
     }
 
     private var cover: some View {
-        Color.clear
-            .aspectRatio(16.0 / 10.0, contentMode: .fit)
-            .overlay(
-                AsyncImage(url: imageURL) { phase in
-                    switch phase {
-                    case .success(let img):
-                        img.resizable().scaledToFill()
-                    case .failure:
-                        fallbackCover
-                    default:
-                        ZStack {
-                            fallbackCover
-                            ProgressView().tint(.white)
-                        }
-                    }
+        AsyncImage(url: imageURL) { phase in
+            switch phase {
+            case .success(let img):
+                // 完整显示整张图片（按原比例缩放，不裁切），过高的图限制最大高度
+                img
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 360)
+            case .failure:
+                fallbackCover
+                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            default:
+                ZStack {
+                    Color.clear
+                    ProgressView().tint(.secondary)
                 }
-            )
-            .clipped()
+                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var fallbackCover: some View {
